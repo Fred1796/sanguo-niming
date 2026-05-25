@@ -1,0 +1,29 @@
+# Godot
+.godot/
+.import/
+imported/
+export.cfg
+export_presets.cfg
+
+# Godot exports and builds
+builds/
+exports/
+*.pck
+*.apk
+*.aab
+*.exe
+*.app/
+*.dmg
+*.zip
+
+# Logs and temporary files
+*.log
+*.tmp
+*.temp
+.DS_Store
+Thumbs.db
+
+# Editor metadata
+.vscode/
+.idea/
+
