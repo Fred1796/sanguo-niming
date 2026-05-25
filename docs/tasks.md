@@ -6,7 +6,9 @@
 - [x] Create Godot project skeleton.
 - [x] Add v0.4 design document.
 - [x] Add repository-local SuperpowerSkill.
-- [ ] Confirm Godot 4 can open `project.godot`.
+- [x] Detect Godot 4.6.3 locally.
+- [x] Add a runnable Tetris-style environment validation demo.
+- [ ] Confirm Godot 4 can open and run `project.godot`.
 
 ## Phase 1: Core Prototype
 
@@ -32,4 +34,3 @@
 - [ ] Implement leader awakening window after stage 2.
 - [ ] Implement basic soul awakening hooks.
 - [ ] Implement final boss and ending tiers.
-
