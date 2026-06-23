@@ -1,0 +1,132 @@
+[
+  {
+    "id": "refugees_join",
+    "quality": "common",
+    "title": "流民归附",
+    "description": "一队流民拖家带口来到军营外，请求庇护。粮秣有限，但乱世中的每一双手都可能成为未来的根基。",
+    "options": [
+      {
+        "id": "shelter",
+        "title": "收留流民",
+        "description": "支付10铜钱，恢复14军心。",
+        "effect_id": "encounter_refugees_shelter"
+      },
+      {
+        "id": "enlist",
+        "title": "编入军中",
+        "description": "获得普通军团牌三选一。",
+        "effect_id": "encounter_refugees_enlist"
+      },
+      {
+        "id": "appease",
+        "title": "放粮安抚",
+        "description": "支付20铜钱，恢复10军心，普通或稀有军团牌三选一，天下威胁-3。",
+        "effect_id": "encounter_refugees_appease"
+      }
+    ]
+  },
+  {
+    "id": "ruined_temple_scroll",
+    "quality": "rare",
+    "title": "破庙残卷",
+    "description": "荒寺神像倾倒，香案下却压着半卷兵书。墨迹已残，仍能看出其中藏有行军用兵之法。",
+    "options": [
+      {
+        "id": "read",
+        "title": "翻阅兵书",
+        "description": "获得稀有卡牌三选一。",
+        "effect_id": "encounter_scroll_read"
+      },
+      {
+        "id": "copy",
+        "title": "拓印残卷",
+        "description": "支付25铜钱，获得史诗计策牌三选一。",
+        "effect_id": "encounter_scroll_copy"
+      },
+      {
+        "id": "burn",
+        "title": "焚卷避祸",
+        "description": "天道注视-3，恢复10军心。",
+        "effect_id": "encounter_scroll_burn"
+      }
+    ]
+  },
+  {
+    "id": "ancient_battlefield_souls",
+    "quality": "epic",
+    "title": "古战场遗魂",
+    "description": "残旗在无风处摇动，旧甲之下传来低语。这里埋葬的不只是士卒，还有未散的战意。",
+    "options": [
+      {
+        "id": "honor",
+        "title": "祭奠亡魂",
+        "description": "获得史诗卡牌三选一，天道注视+2。",
+        "effect_id": "encounter_battlefield_honor"
+      },
+      {
+        "id": "salvage",
+        "title": "收拢遗甲",
+        "description": "获得装备三选一，天下威胁+3。",
+        "effect_id": "encounter_battlefield_salvage"
+      },
+      {
+        "id": "leave",
+        "title": "默然离去",
+        "description": "恢复18军心。",
+        "effect_id": "encounter_battlefield_leave"
+      }
+    ]
+  },
+  {
+    "id": "scholar_night_visit",
+    "quality": "legendary",
+    "title": "名士夜访",
+    "description": "深夜有人独自叩营，自称只为观天下气数。此人不报姓名，却对诸侯虚实了如指掌。",
+    "options": [
+      {
+        "id": "recruit",
+        "title": "请其入幕",
+        "description": "35%获得当前阵营未拥有传奇将魂三选一；否则获得史诗卡牌三选一。",
+        "effect_id": "encounter_scholar_recruit"
+      },
+      {
+        "id": "discuss",
+        "title": "论天下势",
+        "description": "获得装备三选一；本局删牌价格永久-10。",
+        "effect_id": "encounter_scholar_discuss"
+      },
+      {
+        "id": "borrow_fame",
+        "title": "借其声望",
+        "description": "获得80铜钱，天下威胁+5。",
+        "effect_id": "encounter_scholar_fame"
+      }
+    ]
+  },
+  {
+    "id": "yellow_heaven_whisper",
+    "quality": "destiny",
+    "title": "黄天低语",
+    "description": "天穹裂开一道赤痕，只有你能听见其中传来的声音。它许诺力量，也索取被命运注视的代价。",
+    "options": [
+      {
+        "id": "listen",
+        "title": "聆听低语",
+        "description": "选择传奇将魂或史诗牌三选一，天道注视+8。",
+        "effect_id": "encounter_whisper_listen"
+      },
+      {
+        "id": "blood",
+        "title": "以血问命",
+        "description": "失去8军心并删除1张牌，史诗或传奇装备三选一，天道注视+10。",
+        "effect_id": "encounter_whisper_blood"
+      },
+      {
+        "id": "sever",
+        "title": "斩断异兆",
+        "description": "天道注视-8，获得稀有或史诗卡牌三选一；可额外支付20铜钱使候选全部为史诗。",
+        "effect_id": "encounter_whisper_sever"
+      }
+    ]
+  }
+]

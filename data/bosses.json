@@ -1,0 +1,103 @@
+[
+  {
+    "id": "bo_cai",
+    "name": "大渠帅·波才",
+    "stage": 1,
+    "trigger_choice": 10,
+    "defense": 64,
+    "preparation_heal": 20,
+    "shop_quality": "rare",
+    "initial_units": ["黄巾刀盾"],
+    "battle_quality": "rare",
+    "initial_unit_ids": [
+      {"unit_id": "huangjin_shield", "count": 1}
+    ],
+    "formation_id": "huangtian_war_drum",
+    "spell_id": "talisman_fire_rare",
+    "base_unit_id": "huangjin_shield",
+    "followup_front_unit_id": "huangjin_captain",
+    "fixed_actions": [
+      {"turn": 1, "action": "formation", "formation_id": "huangtian_war_drum"},
+      {"turn": 2, "action": "summon", "unit_id": "huangjin_captain", "count": 1},
+      {"turn": 3, "action": "spell", "spell_id": "talisman_fire_rare"},
+      {"turn": 4, "action": "summon_and_fortify", "unit_id": "huangjin_shield", "count": 1}
+    ],
+    "thresholds": [
+      {"defense_lte": 45, "unit_id": "huangjin_captain", "count": 1, "log": "军潮第一阵压上。"},
+      {"defense_lte": 25, "unit_id": "huangjin_shield", "count": 1, "fortify": true, "log": "波才亲令刀盾死守。"}
+    ],
+    "formation": "黄天战鼓",
+    "spell": "符火击",
+    "core_mechanic": "军潮",
+    "description": "波才以成建制的黄巾军潮压迫前军，并在两段城防血线召来援兵。",
+    "reward_summary": "100铜钱、传奇将魂三选一、国策三选一"
+  },
+  {
+    "id": "zhang_bao",
+    "name": "地公将军·张宝",
+    "stage": 2,
+    "trigger_choice": 20,
+    "defense": 82,
+    "preparation_heal": 25,
+    "shop_quality": "epic",
+    "initial_units": ["符水道士", "太平术士"],
+    "battle_quality": "epic",
+    "initial_unit_ids": [
+      {"unit_id": "charm_water_priest", "count": 1},
+      {"unit_id": "taiping_sorcerer", "count": 1}
+    ],
+    "formation_id": "taiping_altar",
+    "spell_id": "wind_rain",
+    "base_unit_id": "huangjin_shield",
+    "followup_front_unit_id": "huangjin_captain",
+    "fixed_actions": [
+      {"turn": 1, "action": "formation", "formation_id": "taiping_altar"},
+      {"turn": 2, "action": "summon", "unit_id": "huangjin_brute", "count": 1},
+      {"turn": 3, "action": "spell", "spell_id": "wind_rain"},
+      {"turn": 4, "action": "summon", "unit_id": "taiping_sorcerer", "count": 1}
+    ],
+    "thresholds": [
+      {"defense_lte": 55, "unit_id": "huangjin_brute", "count": 1, "log": "张宝驱使符水力士入阵。"},
+      {"defense_lte": 32, "spell_id": "wind_rain", "set_momentum": -2, "log": "风雷层数爆发，战势坠入败势。"}
+    ],
+    "formation": "太平妖坛",
+    "spell": "呼风唤雨",
+    "core_mechanic": "风雷层数",
+    "description": "张宝以双后援积蓄风雷，半血后将下一次妖术改为雷雨大作。",
+    "reward_summary": "100铜钱、传奇将魂三选一、国策三选一、领袖觉醒"
+  },
+  {
+    "id": "zhang_jiao",
+    "name": "天公将军·张角",
+    "stage": 3,
+    "trigger_choice": 30,
+    "defense": 96,
+    "preparation_heal": 30,
+    "shop_quality": "legendary",
+    "initial_units": ["黄天鬼王", "黄天鬼祭"],
+    "battle_quality": "destiny",
+    "initial_unit_ids": [
+      {"unit_id": "ghost_king", "count": 1},
+      {"unit_id": "ghost_priest", "count": 1}
+    ],
+    "formation_id": "huangtian_rift",
+    "spell_id": "red_thunder",
+    "base_unit_id": "ghost_soldier",
+    "followup_front_unit_id": "plague_turban",
+    "fixed_actions": [
+      {"turn": 1, "action": "formation", "formation_id": "huangtian_rift"},
+      {"turn": 2, "action": "summon", "unit_id": "ghost_soldier", "count": 1},
+      {"turn": 3, "action": "spell", "spell_id": "red_thunder"},
+      {"turn": 4, "action": "summon", "unit_id": "plague_turban", "count": 1}
+    ],
+    "thresholds": [
+      {"defense_lte": 80, "unit_id": "ghost_soldier", "count": 1, "fortify": true, "log": "黄天化身第一重，鬼兵破阵。"},
+      {"defense_lte": 40, "unit_id": "plague_turban", "count": 1, "spell_id": "red_thunder", "set_momentum": -3, "log": "黄天化身终段，天罚赤雷落下。"}
+    ],
+    "formation": "黄天裂隙",
+    "spell": "天罚赤雷",
+    "core_mechanic": "三阶段黄天化身",
+    "description": "张角会随城防跨越三段黄天化身，替换阵法、异变召唤并最终发动九节雷诏。",
+    "reward_summary": "100铜钱、传奇将魂三选一、国策三选一、进入结局"
+  }
+]

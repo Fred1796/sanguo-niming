@@ -1,0 +1,86 @@
+[
+  {
+    "id": "old_war_banner",
+    "name": "旧军旗",
+    "rarity": "common",
+    "description": "每场战斗开始时，战势+1。",
+    "effect_id": "battle_start_momentum_1"
+  },
+  {
+    "id": "supply_cart",
+    "name": "粮草车",
+    "rarity": "common",
+    "description": "每次选择后，若该节点未进入战斗，恢复2军心。",
+    "effect_id": "noncombat_restore_2"
+  },
+  {
+    "id": "iron_scale_armor",
+    "name": "铁札甲",
+    "rarity": "common",
+    "description": "每场战斗中，第一个打出的我方前军获得+0/+1。",
+    "effect_id": "first_front_health_1"
+  },
+  {
+    "id": "red_hare",
+    "name": "赤兔马",
+    "rarity": "rare",
+    "description": "每场战斗第一个玩家回合，军令+1。",
+    "effect_id": "first_turn_order_1"
+  },
+  {
+    "id": "seven_star_sword",
+    "name": "七星剑",
+    "rarity": "rare",
+    "description": "我方计策牌造成的伤害+1。",
+    "effect_id": "tactic_damage_1"
+  },
+  {
+    "id": "baggage_seal",
+    "name": "辎重印",
+    "rarity": "rare",
+    "description": "每场战斗第一次进行普通蓄势时，下个我方回合开始额外抽1。",
+    "effect_id": "first_store_cycle"
+  },
+  {
+    "id": "heaven_reliant_sword",
+    "name": "倚天剑",
+    "rarity": "epic",
+    "description": "每场战斗第一次我方战势提高时抽1；曹操额外获得1军令。",
+    "effect_id": "first_momentum_draw"
+  },
+  {
+    "id": "black_iron_armor",
+    "name": "玄铁重甲",
+    "rarity": "epic",
+    "description": "每场战斗第一次我方前军受到伤害时，使其获得护卫。",
+    "effect_id": "first_front_damage_guard"
+  },
+  {
+    "id": "dilu",
+    "name": "的卢",
+    "rarity": "epic",
+    "description": "本局可在非Boss战的玩家回合主动撤退1次。",
+    "effect_id": "retreat_once"
+  },
+  {
+    "id": "green_dragon_blade",
+    "name": "青龙偃月刀",
+    "rarity": "legendary",
+    "description": "我方将魂攻击伤害+1；若携带天命关羽，其额外获得破阵1。",
+    "effect_id": "soul_attack_1"
+  },
+  {
+    "id": "mengde_new_book",
+    "name": "孟德新书",
+    "rarity": "legendary",
+    "description": "每场战斗第一次打出计策后，预见1并获得1军令。",
+    "effect_id": "first_tactic_foresight_order"
+  },
+  {
+    "id": "taiping_talisman",
+    "name": "太平符",
+    "rarity": "legendary",
+    "description": "本局第一次军心将降至0时防止失败，恢复至10军心，天道注视+5，随后失效。",
+    "effect_id": "prevent_defeat_once"
+  }
+]

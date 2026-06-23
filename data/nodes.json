@@ -1,0 +1,57 @@
+[
+  {
+    "id": "siege",
+    "type": "siege",
+    "name": "攻城",
+    "min_stage": 1,
+    "max_stage": 3,
+    "allowed_qualities": ["common", "rare", "epic", "legendary", "destiny"],
+    "description": "进攻与我方版图相邻的黄巾城池。品质决定城防、敌军模板和奖励。",
+    "risk": "进入攻城战；军心归零则本局失败。",
+    "reward": "胜利后占领目标城，并获得铜钱与卡牌奖励。"
+  },
+  {
+    "id": "shop",
+    "type": "shop",
+    "name": "商店",
+    "min_stage": 1,
+    "max_stage": 3,
+    "allowed_qualities": ["common", "rare", "epic", "legendary"],
+    "description": "军市随节点品质提供更高品质的卡牌和装备。",
+    "risk": "需要消耗铜钱；离开后不能返回本次商店。",
+    "reward": "展示3张卡牌、2件装备和1次删牌服务。"
+  },
+  {
+    "id": "recruit",
+    "type": "recruit",
+    "name": "招募",
+    "min_stage": 1,
+    "max_stage": 3,
+    "allowed_qualities": ["common", "rare", "epic", "legendary"],
+    "description": "从当前阵营和中立人才中选择新的军团或将魂。",
+    "risk": "候选内容随机，可以放弃本次招募。",
+    "reward": "展示3个不同候选，选择1个加入本局收藏。"
+  },
+  {
+    "id": "rest",
+    "type": "rest",
+    "name": "修整",
+    "min_stage": 1,
+    "max_stage": 3,
+    "allowed_qualities": ["common", "rare", "epic", "legendary"],
+    "description": "在休养生息与整军备战之间选择，恢复军心并整理资源。",
+    "risk": "不推进版图，会消耗一次选择。",
+    "reward": "品质越高，恢复、铜钱、卡牌或装备收益越好。"
+  },
+  {
+    "id": "encounter",
+    "type": "encounter",
+    "name": "奇遇",
+    "min_stage": 1,
+    "max_stage": 3,
+    "allowed_qualities": ["common", "rare", "epic", "legendary", "destiny"],
+    "description": "进入后随机确定一个对应品质的乱世事件，并提供2至3个选项。",
+    "risk": "固定代价会提前显示，部分结果与威胁或注视相关。",
+    "reward": "根据选择获得卡牌、铜钱、装备或特殊机缘。"
+  }
+]

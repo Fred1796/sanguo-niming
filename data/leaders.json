@@ -1,0 +1,78 @@
+[
+  {
+    "id": "cao_cao",
+    "name": "曹操",
+    "title": "魏武",
+    "faction": "wei",
+    "beast": "应龙",
+    "color": "#3A78C2",
+    "morale": 70,
+    "copper": 100,
+    "threat": 1,
+    "gaze": 0,
+    "start_city_id": "xuchang",
+    "playstyle": "正手、胜势、压阵、费用调度、过牌与破阵",
+    "passive": {
+      "name": "挟势",
+      "description": "每场战斗第一次我方使战势提高时，获得1军令。压阵期间，每个我方回合开始时额外抽1。"
+    },
+    "active": {
+      "name": "魏武决断",
+      "description": "每场战斗限一次：战势+1并抽1；或抽3弃1。"
+    },
+    "god_awakening": "魏武应龙",
+    "ghost_awakening": "吞天黑龙",
+    "initial_deck": [
+      "xin_mu_bu_zu",
+      "xin_mu_bu_zu",
+      "xin_mu_bu_zu",
+      "chi_dun_xiang_yong",
+      "chi_dun_xiang_yong",
+      "duan_bing_ling",
+      "duan_bing_ling",
+      "duan_bing_ling",
+      "zheng_bei",
+      "zheng_bei",
+      "wei_wu_ling",
+      "guan_cang_hai"
+    ]
+  },
+  {
+    "id": "liu_bei",
+    "name": "刘备",
+    "title": "昭烈",
+    "faction": "shu",
+    "beast": "麒麟",
+    "color": "#B94A48",
+    "morale": 80,
+    "copper": 60,
+    "threat": 0,
+    "gaze": 0,
+    "start_city_id": "xiaopei",
+    "playstyle": "反手、败势、民兵召唤、阵亡收益与死局逆转",
+    "passive": {
+      "name": "仁望",
+      "description": "每场战斗第一次我方前军阵亡时，在该空位召唤一个1/1民兵，并抽1。"
+    },
+    "active": {
+      "name": "昭烈相援",
+      "description": "每场战斗限一次：在空前军位召唤一个1/3民兵；败势时抽1，死局时额外获得1军令。"
+    },
+    "god_awakening": "昭烈仁麟",
+    "ghost_awakening": "血誓怨麟",
+    "initial_deck": [
+      "xin_mu_bu_zu",
+      "xin_mu_bu_zu",
+      "xin_mu_bu_zu",
+      "chi_dun_xiang_yong",
+      "chi_dun_xiang_yong",
+      "duan_bing_ling",
+      "duan_bing_ling",
+      "zheng_bei",
+      "zheng_bei",
+      "zheng_bei",
+      "ren_de_ling",
+      "tao_yuan_zhi"
+    ]
+  }
+]

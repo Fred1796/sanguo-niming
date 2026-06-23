@@ -1,0 +1,20 @@
+[
+  {"id":"ye","name":"邺","region":"河北","map_position":[0.43,0.08],"connections":["julu","guandu"]},
+  {"id":"julu","name":"巨鹿","region":"河北","map_position":[0.55,0.13],"connections":["ye","guandu"]},
+  {"id":"guandu","name":"官渡","region":"河北","map_position":[0.43,0.24],"connections":["ye","julu","xuchang","chenliu"]},
+  {"id":"xuchang","name":"许昌","region":"兖豫","map_position":[0.42,0.38],"connections":["guandu","chenliu","runan"]},
+  {"id":"chenliu","name":"陈留","region":"兖豫","map_position":[0.54,0.33],"connections":["guandu","xuchang","runan","xiaopei","changan"]},
+  {"id":"runan","name":"汝南","region":"兖豫","map_position":[0.49,0.51],"connections":["xuchang","chenliu","shouchun","xiangyang"]},
+  {"id":"xuzhou","name":"徐州","region":"徐淮","map_position":[0.72,0.39],"connections":["xiaopei","shouchun"]},
+  {"id":"xiaopei","name":"小沛","region":"徐淮","map_position":[0.64,0.34],"connections":["xuzhou","shouchun","chenliu"]},
+  {"id":"shouchun","name":"寿春","region":"徐淮","map_position":[0.66,0.54],"connections":["xuzhou","xiaopei","runan","jianye","jiangxia"]},
+  {"id":"xiangyang","name":"襄阳","region":"荆襄","map_position":[0.36,0.61],"connections":["runan","jiangling","jiangxia","hanzhong"]},
+  {"id":"jiangling","name":"江陵","region":"荆襄","map_position":[0.34,0.76],"connections":["xiangyang","jiangxia","chengdu"]},
+  {"id":"jiangxia","name":"江夏","region":"荆襄","map_position":[0.51,0.68],"connections":["xiangyang","jiangling","shouchun","chaisang"]},
+  {"id":"jianye","name":"建业","region":"江东","map_position":[0.81,0.62],"connections":["shouchun","chaisang","kuaiji"]},
+  {"id":"chaisang","name":"柴桑","region":"江东","map_position":[0.67,0.76],"connections":["jianye","kuaiji","jiangxia"]},
+  {"id":"kuaiji","name":"会稽","region":"江东","map_position":[0.84,0.84],"connections":["jianye","chaisang"]},
+  {"id":"chengdu","name":"成都","region":"巴蜀关中","map_position":[0.10,0.78],"connections":["jiangling","hanzhong"]},
+  {"id":"hanzhong","name":"汉中","region":"巴蜀关中","map_position":[0.20,0.57],"connections":["chengdu","changan","xiangyang"]},
+  {"id":"changan","name":"长安","region":"巴蜀关中","map_position":[0.24,0.34],"connections":["hanzhong","chenliu"]}
+]

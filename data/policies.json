@@ -1,0 +1,62 @@
+[
+  {
+    "id": "command_emperor",
+    "name": "挟天子以令诸侯",
+    "description": "商店价格 -15%；商店额外展示1张卡牌和1件装备。",
+    "effect_id": "policy_command_emperor"
+  },
+  {
+    "id": "tuntian_system",
+    "name": "屯田制",
+    "description": "每次城市收入结算时，每拥有3座城额外获得18铜钱。",
+    "effect_id": "policy_tuntian"
+  },
+  {
+    "id": "talent_hall",
+    "name": "招贤馆",
+    "description": "卡牌奖励改为展示4张选1；传奇将魂概率 +2 个百分点。",
+    "effect_id": "policy_talent_hall"
+  },
+  {
+    "id": "open_armory",
+    "name": "武库开府",
+    "description": "立即获得1件随机装备；以后装备奖励额外展示1件。",
+    "effect_id": "policy_open_armory"
+  },
+  {
+    "id": "vanguard_order",
+    "name": "先登军令",
+    "description": "每场攻城战第一张单位牌费用 -1，并获得突击。",
+    "effect_id": "policy_vanguard_order"
+  },
+  {
+    "id": "prefecture_defense",
+    "name": "州郡联防",
+    "description": "每拥有4座城，战斗开始恢复3军心；达到8城时，第一个我方前军额外 +0/+2。",
+    "effect_id": "policy_prefecture_defense"
+  },
+  {
+    "id": "investiture_altar",
+    "name": "封神台",
+    "description": "注视压力档位视为降低1档；每场第一次恢复军心时额外恢复3；选择神觉醒时恢复15并获得稀有或史诗牌3选1。",
+    "effect_id": "policy_investiture_altar"
+  },
+  {
+    "id": "myriad_soul_banner",
+    "name": "万魂幡",
+    "description": "获得时注视 +5；每当我方将魂阵亡，抽1并获得1军令，每场最多3次。",
+    "effect_id": "policy_myriad_soul_banner"
+  },
+  {
+    "id": "break_yellow_heaven",
+    "name": "破黄天令",
+    "description": "每场第一次敌方打出阵法时摧毁该阵法，并获得临时破坛令；同名阵法本场不再打出。",
+    "effect_id": "policy_break_yellow_heaven"
+  },
+  {
+    "id": "reverse_fate_edict",
+    "name": "逆命诏",
+    "description": "每场第一次从死局回升至 -2 或更高时，额外抽1、获得1军令并恢复3军心。",
+    "effect_id": "policy_reverse_fate_edict"
+  }
+]

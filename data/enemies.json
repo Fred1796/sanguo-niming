@@ -1,0 +1,345 @@
+[
+  {
+    "id": "huangjin_follower",
+    "record_type": "unit",
+    "name": "黄巾信众",
+    "position": "front",
+    "attack": 1,
+    "health": 2,
+    "keywords": [],
+    "description": "受太平道号召而来的普通信众。"
+  },
+  {
+    "id": "bamboo_spear",
+    "record_type": "unit",
+    "name": "竹枪队",
+    "position": "front",
+    "attack": 2,
+    "health": 2,
+    "keywords": [],
+    "description": "装备简陋，但会快速填满前军。"
+  },
+  {
+    "id": "huangjin_shield",
+    "record_type": "unit",
+    "name": "黄巾刀盾",
+    "position": "front",
+    "attack": 2,
+    "health": 4,
+    "keywords": ["guard"],
+    "description": "成建制的刀盾兵，能阻止破阵溢出。"
+  },
+  {
+    "id": "huangjin_archer",
+    "record_type": "unit",
+    "name": "黄巾弓手",
+    "position": "rear",
+    "attack": 2,
+    "health": 2,
+    "keywords": ["ranged"],
+    "description": "后援弓手，会从后排远射我方前军。"
+  },
+  {
+    "id": "huangjin_captain",
+    "record_type": "unit",
+    "name": "黄巾伍长",
+    "position": "front",
+    "attack": 3,
+    "health": 3,
+    "keywords": [],
+    "description": "登场时鼓动其他敌方前军，使其攻击力+1。"
+  },
+  {
+    "id": "huangjin_brute",
+    "record_type": "unit",
+    "name": "黄巾力士",
+    "position": "front",
+    "attack": 4,
+    "health": 5,
+    "keywords": [],
+    "description": "被符水催发的强壮前军。"
+  },
+  {
+    "id": "charm_water_priest",
+    "record_type": "unit",
+    "name": "符水道士",
+    "position": "rear",
+    "attack": 1,
+    "health": 4,
+    "keywords": [],
+    "description": "后援：敌方回合结束时，敌方城防恢复2。"
+  },
+  {
+    "id": "taiping_sorcerer",
+    "record_type": "unit",
+    "name": "太平术士",
+    "position": "rear",
+    "attack": 2,
+    "health": 4,
+    "keywords": [],
+    "description": "后援：敌方释放妖术后，对生命最低的我方前军造成1点伤害。"
+  },
+  {
+    "id": "huangtian_guard",
+    "record_type": "unit",
+    "name": "黄天甲士",
+    "position": "front",
+    "attack": 5,
+    "health": 6,
+    "keywords": ["guard"],
+    "description": "传奇营垒中的重甲前军。"
+  },
+  {
+    "id": "mutated_brute",
+    "record_type": "unit",
+    "name": "妖化力士",
+    "position": "front",
+    "attack": 6,
+    "health": 5,
+    "keywords": [],
+    "breach": 1,
+    "description": "被黄天妖术扭曲的力士，自带破阵1。"
+  },
+  {
+    "id": "huangjin_commander",
+    "record_type": "unit",
+    "name": "黄巾渠帅",
+    "position": "rear",
+    "attack": 3,
+    "health": 8,
+    "keywords": [],
+    "description": "后援：敌方召唤黄巾前军时，渠帅+1/+1；渠帅在场时，敌方前军阵亡改为城防-2。"
+  },
+  {
+    "id": "ghost_king",
+    "record_type": "unit",
+    "name": "黄天鬼王",
+    "position": "front",
+    "attack": 5,
+    "health": 7,
+    "keywords": ["guard"],
+    "breach": 1,
+    "description": "护卫，破阵2。敌方前军阵亡时，黄天鬼王攻击力+1。"
+  },
+  {
+    "id": "ghost_priest",
+    "record_type": "unit",
+    "name": "黄天鬼祭",
+    "position": "rear",
+    "attack": 3,
+    "health": 6,
+    "keywords": [],
+    "description": "后援：敌方释放妖术后，对所有我方前军造成1点伤害；若造成击杀，召唤疫魂黄巾。"
+  },
+  {
+    "id": "plague_soul",
+    "record_type": "unit",
+    "name": "疫魂",
+    "position": "front",
+    "attack": 1,
+    "health": 1,
+    "keywords": [],
+    "description": "天道侵染产生的临时敌军。"
+  },
+  {
+    "id": "plague_turban",
+    "record_type": "unit",
+    "name": "疫魂黄巾",
+    "position": "front",
+    "attack": 3,
+    "health": 3,
+    "keywords": [],
+    "description": "阵亡时，玩家军心与敌方城防各受到2点伤害。"
+  },
+  {
+    "id": "ghost_soldier",
+    "record_type": "unit",
+    "name": "黄天鬼兵",
+    "position": "front",
+    "attack": 3,
+    "health": 3,
+    "keywords": [],
+    "breach": 1,
+    "description": "前军，破阵2。"
+  },
+  {
+    "id": "huangtian_war_drum",
+    "record_type": "formation",
+    "name": "黄天战鼓",
+    "description": "敌方回合开始时，所有已存活至少1回合的敌方前军攻击力+1。"
+  },
+  {
+    "id": "taiping_altar",
+    "record_type": "formation",
+    "name": "太平妖坛",
+    "description": "敌方回合开始时，若敌方有后援，随机敌方前军+1/+1；若没有后援，召唤1个黄巾信众。"
+  },
+  {
+    "id": "huangtian_banner",
+    "record_type": "formation",
+    "name": "黄天大纛",
+    "description": "敌方回合开始时，所有敌方前军+1攻击；若敌方处于胜势，所有敌方前军本回合获得破阵1。"
+  },
+  {
+    "id": "huangtian_rift",
+    "record_type": "formation",
+    "name": "黄天裂隙",
+    "description": "敌方回合开始时，所有敌方前军+1攻击；敌方前军阵亡时，本战斗临时天道注视+1。"
+  },
+  {
+    "id": "talisman_fire",
+    "record_type": "spell",
+    "name": "符火击",
+    "damage": 2,
+    "description": "对一个我方前军造成2点伤害。"
+  },
+  {
+    "id": "talisman_fire_rare",
+    "record_type": "spell",
+    "name": "符火击",
+    "damage": 3,
+    "description": "对一个我方前军造成3点伤害。"
+  },
+  {
+    "id": "wind_rain",
+    "record_type": "spell",
+    "name": "呼风唤雨",
+    "damage": 1,
+    "target_mode": "all_player_front",
+    "description": "对所有我方前军造成1点伤害；若敌方有后援，改为2点。"
+  },
+  {
+    "id": "thunder_strategy",
+    "record_type": "spell",
+    "name": "祈雷策电",
+    "damage": 1,
+    "target_mode": "all_units_plus_highest",
+    "description": "对所有我方单位造成1点伤害，然后对攻击力最高的我方单位造成3点伤害。"
+  },
+  {
+    "id": "red_thunder",
+    "record_type": "spell",
+    "name": "天罚赤雷",
+    "damage": 1,
+    "target_mode": "all_units_and_morale",
+    "description": "对所有单位造成1点伤害，再对我方军心造成3点伤害。"
+  },
+  {
+    "id": "common_siege",
+    "record_type": "encounter",
+    "name": "黄巾小寨",
+    "quality": "common",
+    "defense_by_stage": {"1": 24, "2": 32, "3": 42},
+    "formation_id": "huangtian_war_drum",
+    "spell_id": "talisman_fire",
+    "base_unit_id": "huangjin_follower",
+    "followup_front_unit_id": "bamboo_spear",
+    "fixed_actions": [
+      {"turn": 1, "action": "summon", "unit_id": "huangjin_follower", "count": 1},
+      {"turn": 2, "action": "formation", "formation_id": "huangtian_war_drum"},
+      {"turn": 3, "action": "spell", "spell_id": "talisman_fire"},
+      {"turn": 4, "action": "summon", "unit_id": "bamboo_spear", "count": 2}
+    ],
+    "thresholds": [],
+    "description": "玩家仅靠初始套牌，认真打应能取胜；乱打会损失明显军心。"
+  },
+  {
+    "id": "rare_siege",
+    "record_type": "encounter",
+    "name": "黄巾营寨",
+    "quality": "rare",
+    "defense_by_stage": {"1": 32, "2": 42, "3": 54},
+    "formation_id": "huangtian_war_drum",
+    "spell_id": "talisman_fire_rare",
+    "base_unit_id": "huangjin_shield",
+    "followup_front_unit_id": "huangjin_captain",
+    "initial_units": [
+      {"unit_id": "huangjin_shield", "count": 1}
+    ],
+    "fixed_actions": [
+      {"turn": 1, "action": "summon", "unit_id": "huangjin_archer", "count": 1},
+      {"turn": 2, "action": "formation", "formation_id": "huangtian_war_drum"},
+      {"turn": 3, "action": "spell", "spell_id": "talisman_fire_rare"},
+      {"turn": 4, "action": "summon_group", "units": [
+        {"unit_id": "huangjin_captain", "count": 1},
+        {"unit_id": "huangjin_follower", "count": 1}
+      ]}
+    ],
+    "thresholds": [],
+    "description": "成建制营寨，开始考验玩家解场节奏。"
+  },
+  {
+    "id": "epic_siege",
+    "record_type": "encounter",
+    "name": "太平道坛",
+    "quality": "epic",
+    "defense_by_stage": {"1": 42, "2": 54, "3": 68},
+    "formation_id": "taiping_altar",
+    "spell_id": "wind_rain",
+    "base_unit_id": "huangjin_brute",
+    "followup_front_unit_id": "huangjin_brute",
+    "initial_units": [
+      {"unit_id": "charm_water_priest", "count": 1}
+    ],
+    "fixed_actions": [
+      {"turn": 1, "action": "summon", "unit_id": "huangjin_brute", "count": 1},
+      {"turn": 2, "action": "formation", "formation_id": "taiping_altar"},
+      {"turn": 3, "action": "spell", "spell_id": "wind_rain"},
+      {"turn": 4, "action": "summon", "unit_id": "bamboo_spear", "count": 2}
+    ],
+    "thresholds": [],
+    "description": "法术/后援机制战，玩家需要处理后援压力。"
+  },
+  {
+    "id": "legendary_siege",
+    "record_type": "encounter",
+    "name": "黄天渠帅城",
+    "quality": "legendary",
+    "defense_by_stage": {"1": 54, "2": 68, "3": 84},
+    "formation_id": "huangtian_banner",
+    "spell_id": "thunder_strategy",
+    "base_unit_id": "mutated_brute",
+    "followup_front_unit_id": "mutated_brute",
+    "initial_units": [
+      {"unit_id": "huangtian_guard", "count": 1},
+      {"unit_id": "huangjin_commander", "count": 1}
+    ],
+    "fixed_actions": [
+      {"turn": 1, "action": "formation", "formation_id": "huangtian_banner"},
+      {"turn": 2, "action": "summon_group", "units": [
+        {"unit_id": "mutated_brute", "count": 1},
+        {"unit_id": "plague_soul", "count": 1}
+      ]},
+      {"turn": 3, "action": "spell", "spell_id": "thunder_strategy"},
+      {"turn": 4, "action": "fortify", "text": "渠帅号令"}
+    ],
+    "thresholds": [],
+    "description": "小 Boss 级攻城，奖励高但战损压力大。"
+  },
+  {
+    "id": "destiny_siege",
+    "record_type": "encounter",
+    "name": "黄天鬼城",
+    "quality": "destiny",
+    "defense_by_stage": {"1": 60, "2": 78, "3": 100},
+    "formation_id": "huangtian_rift",
+    "spell_id": "red_thunder",
+    "base_unit_id": "ghost_soldier",
+    "followup_front_unit_id": "plague_turban",
+    "initial_units": [
+      {"unit_id": "ghost_king", "count": 1},
+      {"unit_id": "ghost_priest", "count": 1}
+    ],
+    "fixed_actions": [
+      {"turn": 1, "action": "formation", "formation_id": "huangtian_rift"},
+      {"turn": 2, "action": "summon_group", "units": [
+        {"unit_id": "ghost_soldier", "count": 1},
+        {"unit_id": "plague_turban", "count": 1}
+      ]},
+      {"turn": 3, "action": "spell", "spell_id": "red_thunder"},
+      {"turn": 4, "action": "summon_and_fortify", "unit_id": "plague_turban", "count": 1}
+    ],
+    "thresholds": [],
+    "description": "红色异变小 Boss，强于同阶段传奇攻城，弱于张角。"
+  }
+]
