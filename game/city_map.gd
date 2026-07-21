@@ -1,11 +1,13 @@
 class_name CityMap
 extends Control
 
+const UISkinScript := preload("res://game/ui_skin.gd")
+
 signal city_selected(city_id: String)
 
 const YELLOW_TURBAN_COLOR := Color("#C99A37")
-const CONNECTION_COLOR := Color("#536174")
-const MAP_BACKGROUND := Color("#111923")
+const CONNECTION_COLOR := Color("#756A58")
+const MAP_BACKGROUND := Color("#0B1014")
 
 var repository: DataRepository
 var run_state: RunState
@@ -59,7 +61,13 @@ func _notification(what: int) -> void:
 func _draw() -> void:
 	var map_rect := Rect2(Vector2.ZERO, size)
 	draw_rect(map_rect, MAP_BACKGROUND, true)
-	draw_rect(map_rect.grow(-1.0), Color("#2D3948"), false, 1.0)
+	draw_rect(map_rect.grow(-1.0), Color("#7A6034"), false, 1.0)
+	for column in range(1, 10):
+		var x := size.x * float(column) / 10.0
+		draw_line(Vector2(x, 0), Vector2(x, size.y), Color(0.55, 0.48, 0.36, 0.055), 1.0)
+	for row in range(1, 6):
+		var y := size.y * float(row) / 6.0
+		draw_line(Vector2(0, y), Vector2(size.x, y), Color(0.55, 0.48, 0.36, 0.055), 1.0)
 
 	if repository == null:
 		return
@@ -78,7 +86,8 @@ func _draw() -> void:
 			drawn_connections[key] = true
 			var connected_city := repository.get_item("cities", connected_id)
 			var to := _position_for_city(connected_city)
-			draw_line(from, to, CONNECTION_COLOR, 2.0, true)
+			draw_line(from, to, Color(0, 0, 0, 0.58), 4.0, true)
+			draw_line(from, to, CONNECTION_COLOR, 1.4, true)
 
 	for city in repository.get_all("cities"):
 		var city_id := str(city["id"])
@@ -107,29 +116,15 @@ func _position_for_city(city: Dictionary) -> Vector2:
 
 func _select_city(city_id: String) -> void:
 	selected_city_id = city_id
+	for button_id in city_buttons:
+		_apply_city_style(city_buttons[button_id], str(button_id))
 	queue_redraw()
 	city_selected.emit(city_id)
 
 
 func _apply_city_style(button: Button, city_id: String) -> void:
 	var color := _city_color(city_id)
-	var normal := StyleBoxFlat.new()
-	normal.bg_color = color.darkened(0.28)
-	normal.border_color = color
-	normal.set_border_width_all(2 if run_state.owned_city_ids.has(city_id) else 1)
-	normal.corner_radius_top_left = 5
-	normal.corner_radius_top_right = 5
-	normal.corner_radius_bottom_left = 5
-	normal.corner_radius_bottom_right = 5
-	button.add_theme_stylebox_override("normal", normal)
-
-	var hover: StyleBoxFlat = normal.duplicate()
-	hover.bg_color = color.darkened(0.10)
-	button.add_theme_stylebox_override("hover", hover)
-
-	var pressed: StyleBoxFlat = normal.duplicate()
-	pressed.bg_color = color.lightened(0.08)
-	button.add_theme_stylebox_override("pressed", pressed)
+	UISkinScript.apply_city_marker(button, color, city_id == selected_city_id)
 	button.add_theme_color_override("font_color", Color("#FFF9EC"))
 	button.add_theme_color_override("font_hover_color", Color.WHITE)
 	button.add_theme_font_size_override("font_size", 15)

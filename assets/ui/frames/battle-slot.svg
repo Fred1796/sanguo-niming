@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="64" viewBox="0 0 256 64">
+  <defs>
+    <linearGradient id="iron" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#71767a"/>
+      <stop offset=".18" stop-color="#34383b"/>
+      <stop offset=".78" stop-color="#181b1d"/>
+      <stop offset="1" stop-color="#090a0b"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#d3d7d7"/>
+      <stop offset=".45" stop-color="#777d80"/>
+      <stop offset="1" stop-color="#25292b"/>
+    </linearGradient>
+  </defs>
+  <path d="M11 4H245L253 12V52L245 60H11L3 52V12Z" fill="#020303" opacity=".72"/>
+  <path d="M10 2H246L254 10V54L246 62H10L2 54V10Z" fill="url(#rim)"/>
+  <path d="M13 6H243L250 13V51L243 58H13L6 51V13Z" fill="url(#iron)"/>
+  <path d="M17 10H239L246 17V47L239 54H17L10 47V17Z" fill="none" stroke="#c5cbcb" stroke-width="1" opacity=".55"/>
+  <path d="M19 49H237" stroke="#090b0c" stroke-width="2" opacity=".8"/>
+  <path d="M22 16c50-3 82 3 117-1 40-4 61 2 94-1" fill="none" stroke="#f0f1ed" stroke-width=".7" opacity=".11"/>
+  <g fill="#b8bdbc" stroke="#1b1f21" stroke-width="1">
+    <circle cx="15" cy="15" r="2.5"/><circle cx="241" cy="15" r="2.5"/>
+    <circle cx="15" cy="49" r="2.5"/><circle cx="241" cy="49" r="2.5"/>
+  </g>
+</svg>

@@ -386,7 +386,7 @@ func _best_recruit_option(options: Array, repository: DataRepository) -> Diction
 
 func _auto_play_battle(battle: BattleState, run_state: RunState) -> void:
 	var safety_turns := 0
-	while battle.result == "" and safety_turns < 70:
+	while battle.result == "" and safety_turns < 90:
 		safety_turns += 1
 		_resolve_pending_choice(battle)
 		if not battle.leader_active_used:

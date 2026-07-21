@@ -52,7 +52,16 @@ func _run() -> void:
 	await process_frame
 
 	_expect(_count_buttons(main, "收入牌组") == 3, "奖励页没有显示3个领取按钮。")
-	_expect(_find_button(main, "跳过奖励") != null, "奖励页缺少跳过按钮。")
+	_expect(_count_controls_starting(main, "RewardCardFace_") == 3, "卡牌奖励没有使用正式卡面结构展示。")
+	_expect(_count_controls_starting(main, "CardArt_") == 3, "三张奖励牌没有各自嵌入正式卡图。")
+	_expect(_count_controls_starting(main, "ChoiceFrame_CardReward_") == 3, "卡牌奖励没有使用统一古朴候选框。")
+	var claim_button := _find_button(main, "收入牌组")
+	var skip_button := _find_button(main, "跳过奖励")
+	_expect(skip_button != null, "奖励页缺少跳过按钮。")
+	if claim_button != null and skip_button != null:
+		var claim_style := claim_button.get_theme_stylebox("normal") as StyleBoxTexture
+		var skip_style := skip_button.get_theme_stylebox("normal") as StyleBoxTexture
+		_expect(claim_style.texture != skip_style.texture, "领取奖励与跳过奖励缺少主次层级。")
 	_expect(_visible_buttons_fit_viewport(main), "奖励页存在越界按钮。")
 
 	var preserved_rewards: Array = main.run_state.pending_card_reward_ids.duplicate()
@@ -88,6 +97,14 @@ func _find_button(root_node: Node, text: String) -> Button:
 		if node is Button and (node as Button).text == text:
 			return node
 	return null
+
+
+func _count_controls_starting(root_node: Node, prefix: String) -> int:
+	var count := 0
+	for node in _all_descendants(root_node):
+		if node is Control and str(node.name).begins_with(prefix):
+			count += 1
+	return count
 
 
 func _count_buttons(root_node: Node, text: String) -> int:

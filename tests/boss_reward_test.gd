@@ -21,7 +21,7 @@ func _run() -> void:
 	test_save.delete_save()
 	main.save_service = test_save
 
-	_test_boss_reward_sequence(main, test_save)
+	await _test_boss_reward_sequence(main, test_save)
 	_test_awakening_and_ending(main, test_save)
 
 	test_save.delete_save()
@@ -41,6 +41,9 @@ func _test_boss_reward_sequence(main, test_save: SaveService) -> void:
 	_expect(str(main.run_state.pending_boss_reward.get("phase", "")) == "soul_reward", "波才奖励没有从将魂开始。")
 	_expect(main.run_state.pending_boss_reward.get("soul_ids", []).size() == 3, "Boss将魂奖励应展示3个候选。")
 	_expect(main.run_state.pending_boss_reward.get("policy_ids", []).size() == 3, "Boss国策奖励应预生成3个候选。")
+	main._show_boss_soul_reward_screen()
+	await process_frame
+	_expect(_count_controls_starting(main, "CardArt_") == 3, "Boss将魂三选一没有显示三张对应卡图。")
 
 	var soul_id := str(main.run_state.pending_boss_reward["soul_ids"][0])
 	_expect(main.run_state.claim_boss_soul_reward(soul_id), "无法领取Boss将魂奖励。")
@@ -85,6 +88,24 @@ func _prepare_completed_boss(main, boss_id: String) -> void:
 		"shop_used": true,
 	}
 	main.run_state.complete_boss(main.run_state.morale, boss_id)
+
+
+func _count_controls_starting(root_node: Node, prefix: String) -> int:
+	var count := 0
+	for node in _all_descendants(root_node):
+		if node is Control and str(node.name).begins_with(prefix):
+			count += 1
+	return count
+
+
+func _all_descendants(root_node: Node) -> Array:
+	var result := []
+	var pending: Array = root_node.get_children()
+	while not pending.is_empty():
+		var node: Node = pending.pop_back()
+		result.append(node)
+		pending.append_array(node.get_children())
+	return result
 
 
 func _expect(condition: bool, message: String) -> void:

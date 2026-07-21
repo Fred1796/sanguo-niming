@@ -115,8 +115,8 @@ func _test_core_rules(repository: DataRepository) -> void:
 	guard_battle.planned_enemy_action = {"action": "wait", "text": "整备"}
 	guard_battle.end_player_turn(run_state)
 	_expect(
-		guard_battle.player_front[0] != null and int(guard_battle.player_front[0]["health"]) == 3,
-		"护卫应将回合内第一次1点伤害减至0。"
+		guard_battle.player_front[0] != null and int(guard_battle.player_front[0]["health"]) == 2,
+		"护卫应使回合内第一次伤害-1，但正伤害最低为1。"
 	)
 
 	var defensive_breach_battle = BattleStateScript.new(repository, 4)

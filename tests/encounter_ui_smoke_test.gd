@@ -32,6 +32,9 @@ func _run() -> void:
 	_expect(enter_button != null and not enter_button.disabled, "奇遇入口没有开放。")
 	main._start_encounter()
 	await process_frame
+	_expect(_find_control(main, "EncounterNarrativeHeader") != null, "奇遇页缺少叙事标题舞台。")
+	_expect(_count_controls_starting(main, "EncounterOptionMark_") == 3, "奇遇三个选项缺少可辨识命运标记。")
+	_expect(_count_controls_starting(main, "ChoiceFrame_Encounter_") == 3, "奇遇三选一没有使用统一古朴候选框。")
 	_expect(
 		str(main.run_state.pending_encounter.get("event_id", "")) == "refugees_join",
 		"普通奇遇没有抽到对应品质样板。"
@@ -56,6 +59,7 @@ func _run() -> void:
 		main.run_state.pending_encounter.get("reward_ids", []).size() == 3,
 		"普通军团奖励没有三个候选。"
 	)
+	_expect(_count_controls_starting(main, "CardArt_") == 3, "奇遇卡牌奖励没有嵌入三张对应卡图。")
 	var card_id := str(main.run_state.pending_encounter["reward_ids"][0])
 	var deck_size: int = main.run_state.deck_card_ids.size()
 	main._claim_encounter_reward("card", card_id)
@@ -129,6 +133,21 @@ func _find_button(root_node: Node, text: String) -> Button:
 		if node is Button and (node as Button).text == text:
 			return node
 	return null
+
+
+func _find_control(root_node: Node, node_name: String) -> Control:
+	for node in _all_descendants(root_node):
+		if node is Control and node.name == node_name:
+			return node as Control
+	return null
+
+
+func _count_controls_starting(root_node: Node, prefix: String) -> int:
+	var count := 0
+	for node in _all_descendants(root_node):
+		if node is Control and str(node.name).begins_with(prefix):
+			count += 1
+	return count
 
 
 func _find_label(root_node: Node, text: String) -> Label:

@@ -36,6 +36,10 @@ func _run() -> void:
 	_expect(_find_button(main, "休整军伍") != null, "Boss准备页缺少免费修整。")
 	_expect(_find_button(main, "进入军市") != null, "Boss准备页缺少战前商店。")
 	_expect(_find_button_containing(main, "挑战") != null, "Boss准备页缺少挑战入口。")
+	var preparation_portrait := _find_texture_rect(main, "BossPortrait_bo_cai")
+	_expect(preparation_portrait != null and preparation_portrait.texture != null, "Boss准备页没有显示波才立绘。")
+	if preparation_portrait != null:
+		_expect(preparation_portrait.stretch_mode == TextureRect.STRETCH_KEEP_ASPECT_CENTERED, "Boss准备页裁切了首领立绘。")
 	_expect(_visible_buttons_fit_viewport(main), "Boss准备页存在越界按钮。")
 
 	var morale_before: int = main.run_state.morale
@@ -68,6 +72,7 @@ func _run() -> void:
 	_expect(_find_label(main, "大渠帅·波才") != null, "Boss战报没有显示波才。")
 	_expect(_find_label_containing(main, "城防 64") != null, "Boss战报没有显示城防。")
 	_expect(_find_button(main, "挑战Boss") != null, "Boss战报没有显示挑战入口。")
+	_expect(_find_texture_rect(main, "BossPortrait_bo_cai") != null, "Boss战报没有显示波才立绘。")
 	_expect(_visible_buttons_fit_viewport(main), "Boss战报页存在越界按钮。")
 	main._start_boss_battle()
 	await process_frame
@@ -79,6 +84,7 @@ func _run() -> void:
 	_expect(_find_label_containing(main, "军潮") != null, "Boss战情报没有显示核心机制。")
 	_expect(_find_label_containing(main, "黄天战鼓") != null, "Boss战情报没有显示阵法。")
 	_expect(_find_label_containing(main, "符火击") != null, "Boss战情报没有显示妖术。")
+	_expect(_find_texture_rect(main, "BattleBossPortrait_bo_cai") != null, "Boss战指令条没有显示波才头像。")
 
 	var restored = test_save.load_state(main.repository)
 	_expect(restored != null, "Boss准备存档无法读取。")
@@ -108,6 +114,13 @@ func _rest_node() -> Dictionary:
 		"reward": "测试",
 		"target_city_id": "",
 	}
+
+
+func _find_texture_rect(root_node: Node, node_name: String) -> TextureRect:
+	for node in _all_descendants(root_node):
+		if node is TextureRect and node.name == node_name:
+			return node as TextureRect
+	return null
 
 
 func _find_button(root_node: Node, text: String) -> Button:

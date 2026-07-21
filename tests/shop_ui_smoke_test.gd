@@ -33,6 +33,10 @@ func _run() -> void:
 
 	main._start_shop()
 	await process_frame
+	_expect(_find_control(main, "OutgamePageHeader") != null, "商店页缺少统一局外标题条。")
+	_expect(_find_control(main, "ShopCopperSeal") != null, "商店页缺少醒目的铜钱印章。")
+	_expect(_count_controls_starting(main, "ShopProductMark_") == 5, "商店商品缺少类型纹章。")
+	_expect(_count_controls_starting(main, "CardArt_") == 3, "商店中的卡牌与将魂商品没有嵌入卡图。")
 	_expect(main.run_state.pending_shop.get("items", []).size() == 5, "商店没有生成5件商品。")
 	_expect(_find_button(main, "离开商店") != null, "商店页缺少离店按钮。")
 	_expect(_find_button_starting(main, "删牌服务") != null, "商店页缺少删牌服务。")
@@ -108,6 +112,21 @@ func _find_button(root_node: Node, text: String) -> Button:
 		if node is Button and (node as Button).text == text:
 			return node
 	return null
+
+
+func _find_control(root_node: Node, node_name: String) -> Control:
+	for node in _all_descendants(root_node):
+		if node is Control and node.name == node_name:
+			return node as Control
+	return null
+
+
+func _count_controls_starting(root_node: Node, prefix: String) -> int:
+	var count := 0
+	for node in _all_descendants(root_node):
+		if node is Control and str(node.name).begins_with(prefix):
+			count += 1
+	return count
 
 
 func _find_button_starting(root_node: Node, text: String) -> Button:

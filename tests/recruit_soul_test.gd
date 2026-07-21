@@ -144,7 +144,7 @@ func _test_souls_in_battle(repository: DataRepository) -> void:
 	battle.hand = ["zhang_liao"]
 	battle.orders = 10
 	battle.enemy_front[0] = _enemy_unit("黄巾刀盾", 2, 5)
-	battle.enemy_rear[0] = _enemy_unit("黄巾术士", 1, 3)
+	battle.enemy_rear[0] = _enemy_unit("黄巾术士", 1, 5)
 	_expect(battle.play_card(0, "player_front:0"), "张辽无法作为将魂打入前军。")
 	var rush_targets := battle.get_attack_targets(0)
 	_expect(rush_targets.has("enemy_front:0"), "突击将魂不能在登场回合攻击敌方单位。")
@@ -182,11 +182,11 @@ func _test_awakened_souls_in_battle(repository: DataRepository) -> void:
 	battle.orders = 10
 	battle.enemy_front[0] = _enemy_unit("黄巾力士", 5, 9)
 	_expect(battle.play_card(0, "player_front:0"), "神夏侯惇无法打出。")
-	_expect(int(battle.player_front[0].get("breach", 0)) == 1, "神夏侯惇独战没有获得破阵1。")
+	_expect(bool(battle.enemy_front[0].get("stunned", false)), "神夏侯惇登场没有震慑最高攻击敌军。")
 	battle._apply_player_unit_damage(battle.player_front[0], 7)
 	_expect(battle.momentum == 1, "神夏侯惇受伤没有令战势+1。")
 	_expect(int(battle.player_front[0]["attack"]) == 8, "神夏侯惇半血没有获得+2攻击。")
-	_expect(bool(battle.enemy_front[0].get("stunned", false)), "神夏侯惇半血没有震慑敌方前军。")
+	_expect(int(battle.player_front[0].get("breach", 0)) == 1, "神夏侯惇半血没有获得破阵1。")
 
 	var task_state = RunStateScript.new()
 	task_state.start_new(repository.get_item("leaders", "cao_cao"))
@@ -221,11 +221,12 @@ func _test_awakened_souls_in_battle(repository: DataRepository) -> void:
 	battle.orders = 10
 	battle.enemy_front[0] = _enemy_unit("黄巾力士", 4, 12)
 	_expect(battle.play_card(0, "player_front:0"), "鬼夏侯惇无法打出。")
-	_expect(int(battle.player_front[0]["attack"]) == 10, "鬼夏侯惇独战没有获得+2攻击。")
+	_expect(battle.battle_gaze >= 1, "鬼夏侯惇登场自伤刚烈没有提高注视。")
 	var enemy_health_before := int(battle.enemy_front[0]["health"])
-	var gaze_before: int = ghost_state.gaze
+	battle.enemy_turn += 1
 	battle._apply_player_unit_damage(battle.player_front[0], 4)
-	_expect(ghost_state.gaze == gaze_before + 2, "鬼夏侯惇半血没有使注视+2。")
+	_expect(int(battle.player_front[0]["attack"]) == 11, "鬼夏侯惇半血没有获得+3攻击。")
+	_expect(int(battle.player_front[0].get("breach", 0)) == 2, "鬼夏侯惇半血没有获得破阵2。")
 	_expect(int(battle.enemy_front[0]["health"]) < enemy_health_before, "鬼夏侯惇半血没有立即反扑。")
 
 	var shu_state = RunStateScript.new()
@@ -256,6 +257,7 @@ func _test_awakened_souls_in_battle(repository: DataRepository) -> void:
 	battle.enemy_front[0] = _enemy_unit("黄巾校尉", 6, 12)
 	battle.enemy_defense = 1
 	_expect(battle.play_card(0, "player_front:0"), "关羽无法打出。")
+	battle.momentum = -3
 	_expect(battle.player_attack(0, "enemy_front:0"), "关羽无法威震华夏斩杀。")
 	_expect(
 		int(guan_task_state.soul_awakening_progress.get("guan_yu_executes", 0)) == 1,
@@ -276,7 +278,7 @@ func _test_awakened_souls_in_battle(repository: DataRepository) -> void:
 	battle.orders = 10
 	battle.momentum = -3
 	battle.enemy_front[0] = _enemy_unit("黄巾校尉", 6, 12)
-	gaze_before = shu_ghost_state.gaze
+	var gaze_before: int = shu_ghost_state.gaze
 	_expect(battle.play_card(0, "player_front:0"), "鬼关羽无法打出。")
 	_expect(battle.player_attack(0, "enemy_front:0"), "鬼关羽无法攻击。")
 	_expect(battle.player_front[0] != null and int(battle.player_front[0]["attacks_remaining"]) >= 1, "鬼关羽死局斩杀没有获得再攻击。")

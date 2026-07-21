@@ -184,11 +184,14 @@ func _validate_leaders() -> void:
 			continue
 		var leader_id := str(leader.get("id", "<unknown>"))
 		_require_fields("leaders", leader, [
-			"name", "title", "faction", "beast", "color", "morale", "copper",
+			"name", "title", "faction", "beast", "color", "portrait_path", "morale", "copper",
 			"threat", "gaze", "start_city_id", "playstyle", "passive", "active",
 			"god_awakening", "ghost_awakening", "initial_deck",
 		], leader_id)
 		_validate_enum("leaders", leader_id, "faction", str(leader.get("faction", "")), LEADER_FACTIONS)
+		var portrait_path := str(leader.get("portrait_path", ""))
+		if not ResourceLoader.exists(portrait_path):
+			errors.append("leaders/%s：领袖立绘不存在：%s。" % [leader_id, portrait_path])
 
 		var start_city_id := str(leader.get("start_city_id", ""))
 		if not has_item("cities", start_city_id):

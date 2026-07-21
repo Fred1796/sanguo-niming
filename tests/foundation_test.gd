@@ -18,6 +18,10 @@ func _init() -> void:
 	_expect(repository.get_all("equipment").size() == 12, "第一版必须定义12件装备。")
 
 	for leader in repository.get_all("leaders"):
+		var portrait_path := str(leader.get("portrait_path", ""))
+		_expect(not portrait_path.is_empty(), "%s 缺少领袖立绘路径。" % leader["name"])
+		_expect(ResourceLoader.exists(portrait_path), "%s 的领袖立绘不存在：%s" % [leader["name"], portrait_path])
+		_expect(load(portrait_path) is Texture2D, "%s 的领袖立绘不是可用纹理。" % leader["name"])
 		_expect(leader["initial_deck"].size() == 12, "%s 的初始卡组不是十二张。" % leader["name"])
 
 		var state = RunStateScript.new()

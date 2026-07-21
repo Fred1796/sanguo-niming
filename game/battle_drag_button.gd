@@ -2,12 +2,27 @@ class_name BattleDragButton
 extends Button
 
 signal battle_drop(data: Dictionary, target_id: String)
+signal drag_state_changed(active: bool, targets: Array)
+
+enum DropFeedback {
+	DEFAULT,
+	LEGAL,
+	ILLEGAL,
+}
 
 var drag_data: Dictionary = {}
 var drop_target_id := ""
 var drop_enabled := false
 var drag_preview_text := ""
 var drag_preview_color := Color("#3E5265")
+var drop_feedback := DropFeedback.DEFAULT
+var _drag_active := false
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_DRAG_END and _drag_active:
+		_drag_active = false
+		drag_state_changed.emit(false, [])
 
 
 func _get_drag_data(_at_position: Vector2) -> Variant:
@@ -16,6 +31,8 @@ func _get_drag_data(_at_position: Vector2) -> Variant:
 	var targets: Array = drag_data.get("targets", [])
 	if targets.is_empty():
 		return null
+	_drag_active = true
+	drag_state_changed.emit(true, targets.duplicate())
 	set_drag_preview(_make_drag_preview())
 	return drag_data.duplicate(true)
 
@@ -31,6 +48,17 @@ func _drop_data(_at_position: Vector2, data: Variant) -> void:
 	if not data is Dictionary:
 		return
 	battle_drop.emit(data, drop_target_id)
+
+
+func set_drop_feedback(state: int) -> void:
+	drop_feedback = clampi(state, DropFeedback.DEFAULT, DropFeedback.ILLEGAL)
+	match drop_feedback:
+		DropFeedback.LEGAL:
+			self_modulate = Color("#F1C66F")
+		DropFeedback.ILLEGAL:
+			self_modulate = Color(0.42, 0.42, 0.42, 0.72)
+		_:
+			self_modulate = Color.WHITE
 
 
 func _make_drag_preview() -> Control:

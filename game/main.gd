@@ -12,17 +12,28 @@ const RecruitGeneratorScript := preload("res://game/recruit_generator.gd")
 const ShopGeneratorScript := preload("res://game/shop_generator.gd")
 const EncounterGeneratorScript := preload("res://game/encounter_generator.gd")
 const BattleDragButtonScript := preload("res://game/battle_drag_button.gd")
+const BattleHandViewScript := preload("res://game/battle_hand_view.gd")
+const UISkinScript := preload("res://game/ui_skin.gd")
+const CardArtScript := preload("res://game/card_art.gd")
+const EnemyArtScript := preload("res://game/enemy_art.gd")
+const BattleUnitFaceScript := preload("res://game/battle_unit_face.gd")
 
-const COLOR_BG := Color("#0E141B")
-const COLOR_SURFACE := Color("#151E28")
-const COLOR_SURFACE_ALT := Color("#1B2733")
-const COLOR_BORDER := Color("#344353")
-const COLOR_TEXT := Color("#F1EBDD")
-const COLOR_MUTED := Color("#AAB7C5")
-const COLOR_GOLD := Color("#D8AA4A")
-const COLOR_BLUE := Color("#3A78C2")
-const COLOR_RED := Color("#B94A48")
-const COLOR_GREEN := Color("#3F7A64")
+const COLOR_BG := Color("#0B0E12")
+const COLOR_SURFACE := Color("#12171C")
+const COLOR_SURFACE_ALT := Color("#191F25")
+const COLOR_BORDER := Color("#41413F")
+const COLOR_TEXT := Color("#EEE7D8")
+const COLOR_MUTED := Color("#A6A49D")
+const COLOR_GOLD := Color("#C79A47")
+const COLOR_BLUE := Color("#3E6F91")
+const COLOR_RED := Color("#A84D45")
+const COLOR_GREEN := Color("#4F7765")
+const COLOR_IRON_DEEP := Color("#0D1115")
+const COLOR_IRON := Color("#171B20")
+const COLOR_IRON_RAISED := Color("#22272D")
+const COLOR_BRASS_DARK := Color("#735B32")
+const COLOR_PARCHMENT := Color("#E9E0CF")
+const COLOR_INK := Color("#282B2F")
 const QUALITY_NAMES := {
 	"common": "普通",
 	"rare": "稀有",
@@ -37,8 +48,20 @@ const QUALITY_COLORS := {
 	"legendary": Color("#D8AA4A"),
 	"destiny": Color("#D34B52"),
 }
+const FACTION_NAMES := {
+	"neutral": "中立",
+	"wei": "魏",
+	"shu": "蜀",
+	"wu": "吴",
+	"qun": "群",
+}
+const POSITION_NAMES := {
+	"none": "无",
+	"front": "前军",
+	"rear": "后援",
+}
 const KEYWORD_HELP := {
-	"guard": "护卫：每回合第一次受到伤害-1，并阻止破阵溢出。",
+	"guard": "护卫：每回合第一次受到伤害-1，正伤害最低为1，并阻止破阵溢出。",
 	"ranged": "远射：在后援位可攻击敌方前军，且不会受到反击伤害。",
 	"raid": "奇袭：在前军位攻击时，可越过前军攻击敌方后援。",
 	"rush": "突击：打出当回合即可攻击，但通常不能直接攻击城防。",
@@ -79,8 +102,13 @@ var battle_reward_summary: Dictionary = {}
 var rest_result_summary: Dictionary = {}
 
 var content_host: MarginContainer
+var outgame_backdrop: TextureRect
+var outgame_backdrop_veil: ColorRect
 var footer_label: Label
 var build_label: Label
+var app_header: HBoxContainer
+var app_separator: HSeparator
+var app_footer: HBoxContainer
 var city_detail_label: Label
 var overwrite_dialog: ConfirmationDialog
 var delete_card_dialog: ConfirmationDialog
@@ -90,9 +118,17 @@ var pending_delete_card_id := ""
 var pending_delete_context := ""
 var pending_soul_awakening_id := ""
 var pending_soul_awakening_path := ""
+var card_codex_type_filter := "all"
+var card_codex_faction_filter := "all"
+var card_codex_rarity_filter := "all"
+var battle_drop_targets: Array[BattleDragButton] = []
 
 
 func _ready() -> void:
+	var app_theme := Theme.new()
+	app_theme.default_font = UISkinScript.body_font()
+	app_theme.default_font_size = 14
+	theme = app_theme
 	repository = DataRepositoryScript.new()
 	save_service = SaveServiceScript.new()
 	_build_application_shell()
@@ -118,11 +154,21 @@ func _notification(what: int) -> void:
 
 
 func _build_application_shell() -> void:
-	var background := ColorRect.new()
-	background.color = COLOR_BG
-	background.set_anchors_preset(Control.PRESET_FULL_RECT)
-	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(background)
+	outgame_backdrop = TextureRect.new()
+	outgame_backdrop.name = "OutgameBackdrop"
+	outgame_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	outgame_backdrop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	outgame_backdrop.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	outgame_backdrop.texture = load("res://assets/ui/command_tent_table.png") as Texture2D
+	outgame_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(outgame_backdrop)
+
+	outgame_backdrop_veil = ColorRect.new()
+	outgame_backdrop_veil.name = "OutgameBackdropVeil"
+	outgame_backdrop_veil.set_anchors_preset(Control.PRESET_FULL_RECT)
+	outgame_backdrop_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(outgame_backdrop_veil)
+	_set_title_background_brightness(false)
 
 	var safe_margin := MarginContainer.new()
 	safe_margin.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -136,59 +182,63 @@ func _build_application_shell() -> void:
 	shell.add_theme_constant_override("separation", 10)
 	safe_margin.add_child(shell)
 
-	var header := HBoxContainer.new()
-	header.custom_minimum_size = Vector2(0, 44)
-	shell.add_child(header)
+	app_header = HBoxContainer.new()
+	app_header.name = "AppHeader"
+	app_header.custom_minimum_size = Vector2(0, 44)
+	shell.add_child(app_header)
 
 	var brand := Label.new()
 	brand.text = "三国：逆命"
 	brand.add_theme_font_size_override("font_size", 30)
 	brand.add_theme_color_override("font_color", COLOR_TEXT)
-	header.add_child(brand)
+	brand.add_theme_font_override("font", UISkinScript.heading_font())
+	app_header.add_child(brand)
 
 	var subtitle := Label.new()
 	subtitle.text = "  天命劫"
 	subtitle.add_theme_font_size_override("font_size", 16)
 	subtitle.add_theme_color_override("font_color", COLOR_GOLD)
 	subtitle.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	header.add_child(subtitle)
+	app_header.add_child(subtitle)
 
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(spacer)
+	app_header.add_child(spacer)
 
 	build_label = Label.new()
 	build_label.text = "MVP v1 · 黄天之乱可玩切片"
 	build_label.add_theme_font_size_override("font_size", 14)
 	build_label.add_theme_color_override("font_color", COLOR_MUTED)
 	build_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	header.add_child(build_label)
+	app_header.add_child(build_label)
 
-	var separator := HSeparator.new()
-	separator.add_theme_color_override("separator", COLOR_BORDER)
-	shell.add_child(separator)
+	app_separator = HSeparator.new()
+	app_separator.name = "AppSeparator"
+	app_separator.add_theme_color_override("separator", COLOR_BORDER)
+	shell.add_child(app_separator)
 
 	content_host = MarginContainer.new()
 	content_host.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	content_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	shell.add_child(content_host)
 
-	var footer := HBoxContainer.new()
-	footer.custom_minimum_size = Vector2(0, 26)
-	shell.add_child(footer)
+	app_footer = HBoxContainer.new()
+	app_footer.name = "AppFooter"
+	app_footer.custom_minimum_size = Vector2(0, 26)
+	shell.add_child(app_footer)
 
 	footer_label = Label.new()
 	footer_label.text = "正在初始化..."
 	footer_label.add_theme_font_size_override("font_size", 14)
 	footer_label.add_theme_color_override("font_color", COLOR_MUTED)
 	footer_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	footer.add_child(footer_label)
+	app_footer.add_child(footer_label)
 
 	var spec_label := Label.new()
 	spec_label.text = "规则基线：MVP Spec v1.0"
 	spec_label.add_theme_font_size_override("font_size", 13)
 	spec_label.add_theme_color_override("font_color", Color("#7F8D9C"))
-	footer.add_child(spec_label)
+	app_footer.add_child(spec_label)
 
 
 func _build_dialogs() -> void:
@@ -199,6 +249,7 @@ func _build_dialogs() -> void:
 	overwrite_dialog.cancel_button_text = "取消"
 	overwrite_dialog.confirmed.connect(show_leader_select)
 	add_child(overwrite_dialog)
+	_style_dialog_buttons(overwrite_dialog, UISkinScript.EMBER)
 
 	delete_card_dialog = ConfirmationDialog.new()
 	delete_card_dialog.title = "确认删牌"
@@ -206,6 +257,7 @@ func _build_dialogs() -> void:
 	delete_card_dialog.cancel_button_text = "取消"
 	delete_card_dialog.confirmed.connect(_confirm_card_delete)
 	add_child(delete_card_dialog)
+	_style_dialog_buttons(delete_card_dialog, UISkinScript.EMBER)
 
 	soul_awakening_dialog = ConfirmationDialog.new()
 	soul_awakening_dialog.title = "确认觉醒"
@@ -213,11 +265,31 @@ func _build_dialogs() -> void:
 	soul_awakening_dialog.cancel_button_text = "取消"
 	soul_awakening_dialog.confirmed.connect(_confirm_soul_awakening)
 	add_child(soul_awakening_dialog)
+	_style_dialog_buttons(soul_awakening_dialog, UISkinScript.BRONZE)
 
 	message_dialog = AcceptDialog.new()
 	message_dialog.title = "提示"
 	message_dialog.ok_button_text = "知道了"
 	add_child(message_dialog)
+	_style_dialog_buttons(message_dialog, UISkinScript.BRONZE)
+
+
+func _style_dialog_buttons(dialog: AcceptDialog, accent: Color) -> void:
+	var panel_style := UISkinScript.panel_style(
+		Color("#17130F"),
+		UISkinScript.BRONZE_DARK,
+		2,
+		Vector2(18, 16),
+		2
+	)
+	dialog.add_theme_stylebox_override("panel", panel_style)
+	var ok_button := dialog.get_ok_button()
+	ok_button.custom_minimum_size = Vector2(132, 42)
+	UISkinScript.apply_button(ok_button, accent, true)
+	if dialog is ConfirmationDialog:
+		var cancel_button := (dialog as ConfirmationDialog).get_cancel_button()
+		cancel_button.custom_minimum_size = Vector2(108, 42)
+		UISkinScript.apply_button(cancel_button, UISkinScript.BRONZE_DARK)
 
 
 func show_title_screen() -> void:
@@ -229,52 +301,92 @@ func show_title_screen() -> void:
 	pending_delete_context = ""
 	build_label.text = "MVP v1 · 黄天之乱可玩切片"
 	_clear_content()
+	_set_shell_chrome_visible(false)
+	_set_title_background_brightness(true)
 
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	content_host.add_child(center)
+	var stage := Control.new()
+	stage.set_anchors_preset(Control.PRESET_FULL_RECT)
+	content_host.add_child(stage)
 
 	var box := VBoxContainer.new()
-	box.custom_minimum_size = Vector2(520, 0)
-	box.add_theme_constant_override("separation", 14)
-	center.add_child(box)
+	box.name = "TitleCommandColumn"
+	box.anchor_left = 0.25
+	box.anchor_top = 0.09
+	box.anchor_right = 0.75
+	box.anchor_bottom = 0.91
+	box.add_theme_constant_override("separation", 10)
+	stage.add_child(box)
+
+	var eyebrow := Label.new()
+	eyebrow.text = "神话三国  /  牌组构筑  /  三十次抉择"
+	eyebrow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	eyebrow.add_theme_font_size_override("font_size", 13)
+	eyebrow.add_theme_color_override("font_color", UISkinScript.BRONZE_BRIGHT)
+	box.add_child(eyebrow)
 
 	var title := Label.new()
-	title.text = "黄天之乱"
+	title.text = "三国：逆命"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 40)
+	title.add_theme_font_override("font", UISkinScript.heading_font())
+	title.add_theme_font_size_override("font_size", 58)
 	title.add_theme_color_override("font_color", COLOR_TEXT)
 	box.add_child(title)
+
+	var subtitle := Label.new()
+	subtitle.text = "天命劫  ·  黄天之乱"
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.add_theme_font_override("font", UISkinScript.heading_font())
+	subtitle.add_theme_font_size_override("font_size", 24)
+	subtitle.add_theme_color_override("font_color", UISkinScript.BRONZE_BRIGHT)
+	box.add_child(subtitle)
+
+	var title_line := ColorRect.new()
+	title_line.custom_minimum_size = Vector2(0, 2)
+	title_line.color = Color(UISkinScript.BRONZE, 0.82)
+	title_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(title_line)
 
 	var description := Label.new()
 	description.text = "从一座孤城起兵，在三十次抉择中收复天下。"
 	description.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	description.add_theme_font_size_override("font_size", 18)
+	description.add_theme_font_size_override("font_size", 16)
 	description.add_theme_color_override("font_color", COLOR_MUTED)
 	box.add_child(description)
 
 	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(0, 12)
+	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(gap)
 
 	var continue_button := _make_button("继续征途", COLOR_GREEN)
+	continue_button.custom_minimum_size = Vector2(300, 52)
+	continue_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	UISkinScript.apply_button(continue_button, UISkinScript.JADE, true)
 	continue_button.disabled = not save_service.has_save()
 	continue_button.tooltip_text = "读取单槽自动存档。" if save_service.has_save() else "当前没有可继续的存档。"
 	continue_button.pressed.connect(_continue_saved_run)
 	box.add_child(continue_button)
 
 	var new_game_button := _make_button("开始新局", COLOR_BLUE)
+	new_game_button.custom_minimum_size = Vector2(300, 52)
+	new_game_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	UISkinScript.apply_button(new_game_button, UISkinScript.STORM, true)
 	new_game_button.pressed.connect(_request_new_game)
 	box.add_child(new_game_button)
 
-	var data_panel := _make_panel(COLOR_SURFACE)
-	box.add_child(data_panel)
+	var codex_button := _make_button("卡牌图鉴", Color("#6A566C"))
+	codex_button.custom_minimum_size = Vector2(300, 52)
+	codex_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	UISkinScript.apply_button(codex_button, UISkinScript.BRONZE_DARK)
+	codex_button.tooltip_text = "局外查看当前数据文件中的全部玩家卡牌与将魂。"
+	codex_button.pressed.connect(show_card_codex_screen)
+	box.add_child(codex_button)
+
 	var data_label := Label.new()
 	data_label.text = repository.validation_summary()
 	data_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	data_label.add_theme_font_size_override("font_size", 14)
+	data_label.add_theme_font_size_override("font_size", 11)
 	data_label.add_theme_color_override("font_color", COLOR_MUTED)
-	data_panel.add_child(data_label)
+	box.add_child(data_label)
 
 	footer_label.text = "正式数据已通过启动校验。自动存档位置：%s" % save_service.save_path_for_display()
 
@@ -286,25 +398,386 @@ func _request_new_game() -> void:
 		show_leader_select()
 
 
-func show_leader_select() -> void:
+func show_card_codex_screen() -> void:
 	_clear_content()
-	build_label.text = "选择领袖"
+	build_label.text = "局外 · 卡牌图鉴"
+	card_codex_type_filter = "all"
+	card_codex_faction_filter = "all"
+	card_codex_rarity_filter = "all"
+	_render_card_codex_screen()
+
+
+func _render_card_codex_screen() -> void:
+	_clear_content()
 
 	var page := VBoxContainer.new()
-	page.add_theme_constant_override("separation", 14)
+	page.add_theme_constant_override("separation", 10)
 	content_host.add_child(page)
 
-	var heading := Label.new()
-	heading.text = "选择承载命格之人"
-	heading.add_theme_font_size_override("font_size", 26)
-	heading.add_theme_color_override("font_color", COLOR_TEXT)
-	page.add_child(heading)
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 12)
+	page.add_child(header)
 
+	var title_box := VBoxContainer.new()
+	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(title_box)
+
+	var heading := Label.new()
+	heading.text = "卡牌图鉴"
+	heading.add_theme_font_size_override("font_size", 28)
+	heading.add_theme_color_override("font_color", COLOR_TEXT)
+	title_box.add_child(heading)
+
+	var count_label := Label.new()
+	count_label.text = "卡牌 %d · 将魂 %d · 合计 %d" % [
+		repository.get_all("cards").size(),
+		repository.get_all("souls").size(),
+		repository.get_all("cards").size() + repository.get_all("souls").size(),
+	]
+	count_label.add_theme_font_size_override("font_size", 16)
+	count_label.add_theme_color_override("font_color", COLOR_GOLD)
+	title_box.add_child(count_label)
+
+	var back_button := _make_button("返回标题", Color("#3D4B59"))
+	back_button.custom_minimum_size = Vector2(150, 44)
+	back_button.size_flags_horizontal = Control.SIZE_SHRINK_END
+	back_button.pressed.connect(show_title_screen)
+	header.add_child(back_button)
+
+	page.add_child(_make_card_codex_filter_row("类型", [
+		["all", "全部"],
+		["corps", "军团"],
+		["tactic", "计策"],
+		["formation", "阵法"],
+		["leader", "领袖"],
+		["status", "状态"],
+		["soul", "将魂"],
+	], "type"))
+	page.add_child(_make_card_codex_filter_row("阵营", [
+		["all", "全部"],
+		["wei", "魏"],
+		["shu", "蜀"],
+		["wu", "吴"],
+		["qun", "群"],
+		["neutral", "中立"],
+	], "faction"))
+	page.add_child(_make_card_codex_filter_row("品质", [
+		["all", "全部"],
+		["common", "普通"],
+		["rare", "稀有"],
+		["epic", "史诗"],
+		["legendary", "传奇"],
+		["destiny", "天命"],
+	], "rarity"))
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	page.add_child(scroll)
+
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 10)
+	scroll.add_child(list)
+
+	var shown_cards := _filtered_card_codex_entries()
+	if shown_cards.is_empty():
+		var empty_label := Label.new()
+		empty_label.text = "当前筛选下没有卡牌。"
+		empty_label.add_theme_font_size_override("font_size", 17)
+		empty_label.add_theme_color_override("font_color", COLOR_MUTED)
+		list.add_child(empty_label)
+	else:
+		for card in shown_cards:
+			list.add_child(_make_card_codex_row(card))
+
+	footer_label.text = "图鉴直接读取 data/cards.json 与 data/souls.json；只读查看，不写入存档。"
+
+
+func _make_card_codex_filter_row(caption: String, options: Array, filter_kind: String) -> PanelContainer:
+	var panel := _make_panel(COLOR_SURFACE_ALT)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	panel.add_child(row)
+
+	var label := Label.new()
+	label.text = caption
+	label.custom_minimum_size = Vector2(48, 0)
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 15)
+	label.add_theme_color_override("font_color", COLOR_MUTED)
+	row.add_child(label)
+
+	for option in options:
+		var option_id := str(option[0])
+		var option_label := str(option[1])
+		var active := _card_codex_filter_value(filter_kind) == option_id
+		var button := _make_button(option_label, COLOR_GOLD.darkened(0.16) if active else Color("#465564"))
+		button.custom_minimum_size = Vector2(74, 34)
+		button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		button.add_theme_font_size_override("font_size", 13)
+		button.disabled = active
+		button.pressed.connect(_set_card_codex_filter.bind(filter_kind, option_id))
+		row.add_child(button)
+	return panel
+
+
+func _card_codex_filter_value(filter_kind: String) -> String:
+	match filter_kind:
+		"type":
+			return card_codex_type_filter
+		"faction":
+			return card_codex_faction_filter
+		"rarity":
+			return card_codex_rarity_filter
+		_:
+			return "all"
+
+
+func _set_card_codex_filter(filter_kind: String, value: String) -> void:
+	if value == "all":
+		card_codex_type_filter = "all"
+		card_codex_faction_filter = "all"
+		card_codex_rarity_filter = "all"
+		_render_card_codex_screen()
+		return
+	match filter_kind:
+		"type":
+			card_codex_type_filter = value
+		"faction":
+			card_codex_faction_filter = value
+		"rarity":
+			card_codex_rarity_filter = value
+	_render_card_codex_screen()
+
+
+func _filtered_card_codex_entries() -> Array:
+	var entries := []
+	for card_value in repository.get_all("cards"):
+		var card: Dictionary = (card_value as Dictionary).duplicate(true)
+		card["_codex_collection"] = "cards"
+		entries.append(card)
+	for soul_value in repository.get_all("souls"):
+		var soul: Dictionary = (soul_value as Dictionary).duplicate(true)
+		soul["_codex_collection"] = "souls"
+		entries.append(soul)
+	entries.sort_custom(_sort_card_codex_entries)
+
+	var filtered := []
+	for entry in entries:
+		if not _card_codex_entry_matches(entry):
+			continue
+		filtered.append(entry)
+	return filtered
+
+
+func _sort_card_codex_entries(left: Dictionary, right: Dictionary) -> bool:
+	var left_key := _card_codex_sort_key(left)
+	var right_key := _card_codex_sort_key(right)
+	for index in range(left_key.size()):
+		if left_key[index] == right_key[index]:
+			continue
+		return left_key[index] < right_key[index]
+	return false
+
+
+func _card_codex_sort_key(card: Dictionary) -> Array:
+	var type_order := {
+		"corps": 0,
+		"tactic": 1,
+		"formation": 2,
+		"leader": 3,
+		"status": 4,
+		"soul": 5,
+	}
+	var rarity_order := {
+		"common": 0,
+		"rare": 1,
+		"epic": 2,
+		"legendary": 3,
+		"destiny": 4,
+	}
+	return [
+		int(type_order.get(str(card.get("type", "")), 99)),
+		int(rarity_order.get(str(card.get("rarity", "")), 99)),
+		int(card.get("cost", 0)),
+		str(card.get("faction", "")),
+		str(card.get("id", "")),
+	]
+
+
+func _card_codex_entry_matches(card: Dictionary) -> bool:
+	if card_codex_type_filter != "all" and str(card.get("type", "")) != card_codex_type_filter:
+		return false
+	if card_codex_faction_filter != "all" and str(card.get("faction", "")) != card_codex_faction_filter:
+		return false
+	if card_codex_rarity_filter != "all" and str(card.get("rarity", "")) != card_codex_rarity_filter:
+		return false
+	return true
+
+
+func _make_card_codex_row(card: Dictionary) -> PanelContainer:
+	var rarity := str(card.get("rarity", "common"))
+	var rarity_color: Color = QUALITY_COLORS.get(rarity, COLOR_MUTED)
+	var panel := _make_accent_panel(COLOR_SURFACE, rarity_color)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	panel.add_child(row)
+
+	var preview := _make_placeholder_card_face(
+		card,
+		int(card.get("cost", 0)),
+		Vector2(190, 260),
+		false
+	)
+	preview.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	row.add_child(preview)
+
+	var text_box := VBoxContainer.new()
+	text_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text_box.add_theme_constant_override("separation", 6)
+	row.add_child(text_box)
+
+	var title := Label.new()
+	title.text = "%s  [%s]" % [str(card.get("name", "未知牌")), str(card.get("id", ""))]
+	title.add_theme_font_size_override("font_size", 21)
+	title.add_theme_color_override("font_color", rarity_color)
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text_box.add_child(title)
+
+	var meta := Label.new()
+	meta.text = _card_codex_meta_text(card)
+	meta.add_theme_font_size_override("font_size", 14)
+	meta.add_theme_color_override("font_color", COLOR_TEXT)
+	meta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text_box.add_child(meta)
+
+	var dev_fields := Label.new()
+	dev_fields.text = _card_codex_developer_fields(card)
+	dev_fields.add_theme_font_size_override("font_size", 13)
+	dev_fields.add_theme_color_override("font_color", COLOR_MUTED)
+	dev_fields.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text_box.add_child(dev_fields)
+
+	var description := Label.new()
+	description.text = "规则文本：%s" % str(card.get("description", ""))
+	description.add_theme_font_size_override("font_size", 15)
+	description.add_theme_color_override("font_color", COLOR_TEXT)
+	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text_box.add_child(description)
+
+	var keyword_text := _card_codex_keyword_text(card)
+	if not keyword_text.is_empty():
+		var keywords := Label.new()
+		keywords.text = keyword_text
+		keywords.add_theme_font_size_override("font_size", 13)
+		keywords.add_theme_color_override("font_color", COLOR_MUTED)
+		keywords.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		text_box.add_child(keywords)
+	return panel
+
+
+func _card_codex_meta_text(card: Dictionary) -> String:
+	var parts := [
+		"ID: %s" % str(card.get("id", "")),
+		"%d令" % int(card.get("cost", 0)),
+		"类型: %s" % _card_type_name(str(card.get("type", ""))),
+		"品质: %s" % str(QUALITY_NAMES.get(str(card.get("rarity", "")), str(card.get("rarity", "")))),
+		"阵营: %s" % str(FACTION_NAMES.get(str(card.get("faction", "")), str(card.get("faction", "")))),
+		"位置: %s" % str(POSITION_NAMES.get(str(card.get("position", "")), str(card.get("position", "")))),
+	]
+	if ["corps", "soul"].has(str(card.get("type", ""))):
+		parts.append("攻击/生命: %d/%d" % [int(card.get("attack", 0)), int(card.get("health", 0))])
+	return " · ".join(parts)
+
+
+func _card_codex_developer_fields(card: Dictionary) -> String:
+	var fields := [
+		"effect_id: %s" % str(card.get("effect_id", "")),
+	]
+	if str(card.get("_codex_collection", "")) == "cards":
+		fields.append("collectible: %s" % str(bool(card.get("collectible", false))))
+	else:
+		fields.append("awakened: %s" % str(bool(card.get("awakened", false))))
+		if card.has("base_soul_id"):
+			fields.append("base_soul_id: %s" % str(card.get("base_soul_id", "")))
+	return " · ".join(fields)
+
+
+func _card_codex_keyword_text(card: Dictionary) -> String:
+	var lines := []
+	for key in _keyword_keys_for_text(str(card.get("description", "")), card.get("keywords", [])):
+		var explanation := str(KEYWORD_HELP.get(str(key), ""))
+		if explanation.is_empty():
+			continue
+		lines.append("关键词：%s" % explanation)
+	return "\n".join(lines)
+
+
+func show_leader_select() -> void:
+	_clear_content()
+	_set_shell_chrome_visible(false)
+	build_label.text = "选择领袖"
+
+	var backdrop_root := Control.new()
+	backdrop_root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	backdrop_root.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	content_host.add_child(backdrop_root)
+
+	var backdrop := TextureRect.new()
+	backdrop.name = "LeaderSelectBackdrop"
+	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	backdrop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	backdrop.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	backdrop.texture = load("res://assets/ui/command_tent_table.png") as Texture2D
+	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	backdrop_root.add_child(backdrop)
+
+	var shade := ColorRect.new()
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shade.color = Color(0.02, 0.025, 0.03, 0.56)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	backdrop_root.add_child(shade)
+
+	var page_margin := MarginContainer.new()
+	page_margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	page_margin.add_theme_constant_override("margin_left", 12)
+	page_margin.add_theme_constant_override("margin_top", 8)
+	page_margin.add_theme_constant_override("margin_right", 12)
+	page_margin.add_theme_constant_override("margin_bottom", 8)
+	backdrop_root.add_child(page_margin)
+
+	var page := VBoxContainer.new()
+	page.add_theme_constant_override("separation", 10)
+	page_margin.add_child(page)
+
+	var ritual_header := HBoxContainer.new()
+	ritual_header.name = "LeaderRitualHeader"
+	ritual_header.add_theme_constant_override("separation", 18)
+	page.add_child(ritual_header)
+	var title_box := VBoxContainer.new()
+	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_box.add_theme_constant_override("separation", 0)
+	ritual_header.add_child(title_box)
+	var brand := Label.new()
+	brand.text = "三国：逆命  /  天命劫"
+	brand.add_theme_font_override("font", UISkinScript.body_font())
+	brand.add_theme_font_size_override("font_size", 12)
+	brand.add_theme_color_override("font_color", UISkinScript.BRONZE_BRIGHT)
+	title_box.add_child(brand)
+	var heading := Label.new()
+	heading.text = "择主承命"
+	heading.add_theme_font_override("font", UISkinScript.heading_font())
+	heading.add_theme_font_size_override("font_size", 36)
+	heading.add_theme_color_override("font_color", UISkinScript.TEXT)
+	title_box.add_child(heading)
 	var hint := Label.new()
-	hint.text = "第一版开放曹操与刘备。初始资源、城池和十二张牌均由正式数据生成。"
-	hint.add_theme_font_size_override("font_size", 15)
-	hint.add_theme_color_override("font_color", COLOR_MUTED)
-	page.add_child(hint)
+	hint.text = "命兽既定  ·  天下未决"
+	hint.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	hint.add_theme_font_override("font", UISkinScript.heading_font())
+	hint.add_theme_font_size_override("font_size", 16)
+	hint.add_theme_color_override("font_color", UISkinScript.BRONZE_BRIGHT)
+	ritual_header.add_child(hint)
 
 	var leader_row := HBoxContainer.new()
 	leader_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -315,7 +788,8 @@ func show_leader_select() -> void:
 		leader_row.add_child(_make_leader_panel(leader))
 
 	var back_button := _make_button("返回标题", Color("#3D4B59"))
-	back_button.custom_minimum_size = Vector2(180, 46)
+	UISkinScript.apply_button(back_button, UISkinScript.BRONZE_DARK)
+	back_button.custom_minimum_size = Vector2(160, 42)
 	back_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	back_button.pressed.connect(show_title_screen)
 	page.add_child(back_button)
@@ -325,58 +799,197 @@ func show_leader_select() -> void:
 
 func _make_leader_panel(leader: Dictionary) -> PanelContainer:
 	var accent := Color(str(leader["color"]))
-	var panel := _make_panel(COLOR_SURFACE)
+	var panel := PanelContainer.new()
+	panel.name = "LeaderWarBanner_%s" % leader["id"]
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	panel.add_theme_stylebox_override("panel", UISkinScript.panel_style(
+		Color(0.018, 0.024, 0.028, 0.94),
+		accent.lightened(0.10),
+		2,
+		Vector2.ZERO,
+		2
+	))
+
+	var stage := Control.new()
+	stage.name = "LeaderStage_%s" % leader["id"]
+	stage.custom_minimum_size = Vector2(0, 410)
+	stage.mouse_filter = Control.MOUSE_FILTER_PASS
+	panel.add_child(stage)
+
+	var portrait := _make_leader_portrait(
+		leader,
+		"LeaderPortrait_%s" % leader["id"],
+		Vector2.ZERO
+	)
+	portrait.anchor_right = 0.68
+	portrait.anchor_bottom = 1.0
+	portrait.offset_right = 0
+	portrait.offset_bottom = 0
+	stage.add_child(portrait)
+
+	var portrait_tint := ColorRect.new()
+	portrait_tint.anchor_right = 0.68
+	portrait_tint.anchor_bottom = 1.0
+	portrait_tint.color = Color(accent.darkened(0.25), 0.10)
+	portrait_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stage.add_child(portrait_tint)
+
+	var portrait_caption_bg := ColorRect.new()
+	portrait_caption_bg.anchor_left = 0.02
+	portrait_caption_bg.anchor_top = 0.70
+	portrait_caption_bg.anchor_right = 0.57
+	portrait_caption_bg.anchor_bottom = 0.96
+	portrait_caption_bg.color = Color(0.01, 0.015, 0.02, 0.78)
+	portrait_caption_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stage.add_child(portrait_caption_bg)
+
+	var portrait_caption := VBoxContainer.new()
+	portrait_caption.anchor_left = 0.05
+	portrait_caption.anchor_top = 0.73
+	portrait_caption.anchor_right = 0.56
+	portrait_caption.anchor_bottom = 0.94
+	portrait_caption.add_theme_constant_override("separation", 0)
+	stage.add_child(portrait_caption)
+	var leader_name := Label.new()
+	leader_name.text = str(leader["name"])
+	leader_name.add_theme_font_override("font", UISkinScript.heading_font())
+	leader_name.add_theme_font_size_override("font_size", 36)
+	leader_name.add_theme_color_override("font_color", Color.WHITE)
+	leader_name.add_theme_color_override("font_shadow_color", Color.BLACK)
+	leader_name.add_theme_constant_override("shadow_offset_x", 2)
+	leader_name.add_theme_constant_override("shadow_offset_y", 3)
+	portrait_caption.add_child(leader_name)
+	var leader_title := Label.new()
+	leader_title.text = "%s领袖 · %s之主" % [str(leader["title"]), str(leader["beast"])]
+	leader_title.add_theme_font_override("font", UISkinScript.body_font())
+	leader_title.add_theme_font_size_override("font_size", 13)
+	leader_title.add_theme_color_override("font_color", accent.lightened(0.32))
+	portrait_caption.add_child(leader_title)
+
+	var info_plate := PanelContainer.new()
+	info_plate.name = "LeaderSkillPlate_%s" % leader["id"]
+	info_plate.anchor_left = 0.60
+	info_plate.anchor_top = 0.04
+	info_plate.anchor_right = 0.985
+	info_plate.anchor_bottom = 0.97
+	info_plate.add_theme_stylebox_override("panel", UISkinScript.rail_style(
+		Color(0.025, 0.032, 0.038, 0.96),
+		accent,
+		4,
+		Vector2(15, 12)
+	))
+	stage.add_child(info_plate)
+
+	var faction_seal := Label.new()
+	faction_seal.name = "LeaderFactionSeal_%s" % leader["id"]
+	faction_seal.text = "魏" if str(leader.get("faction", "")) == "wei" else "蜀"
+	faction_seal.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	faction_seal.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	faction_seal.add_theme_font_override("font", UISkinScript.heading_font())
+	faction_seal.add_theme_font_size_override("font_size", 94)
+	faction_seal.add_theme_color_override("font_color", Color(accent, 0.13))
+	faction_seal.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info_plate.add_child(faction_seal)
 
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 10)
-	panel.add_child(box)
+	box.add_theme_constant_override("separation", 7)
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info_plate.add_child(box)
 
 	var name_label := Label.new()
-	name_label.text = "%s · %s" % [leader["name"], leader["beast"]]
-	name_label.add_theme_font_size_override("font_size", 28)
-	name_label.add_theme_color_override("font_color", accent.lightened(0.20))
+	name_label.text = "%s之命" % leader["title"]
+	name_label.add_theme_font_override("font", UISkinScript.heading_font())
+	name_label.add_theme_font_size_override("font_size", 25)
+	name_label.add_theme_color_override("font_color", accent.lightened(0.32))
 	box.add_child(name_label)
 
-	var resources := Label.new()
-	resources.text = "军心 %d    铜钱 %d    威胁 %d    注视 %d\n起兵：%s" % [
-		int(leader["morale"]),
-		int(leader["copper"]),
-		int(leader["threat"]),
-		int(leader["gaze"]),
-		repository.get_item("cities", str(leader["start_city_id"])).get("name", ""),
-	]
-	resources.add_theme_font_size_override("font_size", 17)
-	resources.add_theme_color_override("font_color", COLOR_TEXT)
-	box.add_child(resources)
+	var beast_label := Label.new()
+	beast_label.text = "天命领袖  ·  命兽 %s" % leader["beast"]
+	beast_label.add_theme_font_override("font", UISkinScript.body_font())
+	beast_label.add_theme_font_size_override("font_size", 12)
+	beast_label.add_theme_color_override("font_color", UISkinScript.BRONZE_BRIGHT)
+	box.add_child(beast_label)
+
+	var stats := HBoxContainer.new()
+	stats.name = "LeaderStats_%s" % leader["id"]
+	stats.add_theme_constant_override("separation", 10)
+	stats.add_child(_make_icon_stat("morale", str(int(leader["morale"])), "军心", UISkinScript.TEXT, true))
+	stats.add_child(_make_icon_stat("copper", str(int(leader["copper"])), "铜钱", UISkinScript.BRONZE_BRIGHT, true))
+	stats.add_child(_make_icon_stat("threat", str(int(leader["threat"])), "威胁", UISkinScript.DANGER, true))
+	stats.add_child(_make_icon_stat("gaze", str(int(leader["gaze"])), "注视", accent.lightened(0.25), true))
+	box.add_child(stats)
+
+	var start_city: String = str(repository.get_item("cities", str(leader["start_city_id"])).get("name", ""))
+	box.add_child(_make_icon_stat("city", start_city, "起兵", UISkinScript.MUTED))
 
 	var playstyle := Label.new()
 	playstyle.text = str(leader["playstyle"])
 	playstyle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	playstyle.add_theme_font_size_override("font_size", 16)
-	playstyle.add_theme_color_override("font_color", COLOR_GOLD)
+	playstyle.add_theme_font_override("font", UISkinScript.body_font())
+	playstyle.add_theme_font_size_override("font_size", 12)
+	playstyle.add_theme_color_override("font_color", UISkinScript.BRONZE_BRIGHT)
 	box.add_child(playstyle)
 
 	var passive: Dictionary = leader["passive"]
 	var active: Dictionary = leader["active"]
-	var skill_text := Label.new()
-	skill_text.text = "被动 · %s\n%s\n\n主动 · %s\n%s" % [
-		passive["name"],
-		passive["description"],
-		active["name"],
-		active["description"],
-	]
-	skill_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	skill_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	skill_text.add_theme_font_size_override("font_size", 15)
-	skill_text.add_theme_color_override("font_color", COLOR_MUTED)
-	box.add_child(skill_text)
+	box.add_child(_make_leader_skill_block("被动", str(passive["name"]), str(passive["description"]), accent))
+	box.add_child(_make_leader_skill_block("主动", str(active["name"]), str(active["description"]), UISkinScript.BRONZE))
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(spacer)
+
+	var awakening := Label.new()
+	awakening.text = "神 · %s    鬼 · %s" % [leader["god_awakening"], leader["ghost_awakening"]]
+	awakening.add_theme_font_override("font", UISkinScript.body_font())
+	awakening.add_theme_font_size_override("font_size", 10)
+	awakening.add_theme_color_override("font_color", accent.lightened(0.28))
+	awakening.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	box.add_child(awakening)
 
 	var start_button := _make_button("以%s开局" % leader["name"], accent)
+	UISkinScript.apply_button(start_button, accent, true)
+	start_button.custom_minimum_size = Vector2(0, 42)
 	start_button.pressed.connect(_start_new_run.bind(str(leader["id"])))
 	box.add_child(start_button)
+
+	var outline := Panel.new()
+	outline.name = "LeaderBannerOutline_%s" % leader["id"]
+	outline.set_anchors_preset(Control.PRESET_FULL_RECT)
+	outline.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	outline.z_index = 20
+	var outline_style := StyleBoxFlat.new()
+	outline_style.bg_color = Color.TRANSPARENT
+	outline_style.border_color = accent.lightened(0.10)
+	outline_style.set_border_width_all(2)
+	outline_style.set_corner_radius_all(2)
+	outline.add_theme_stylebox_override("panel", outline_style)
+	stage.add_child(outline)
 	return panel
+
+
+func _make_leader_skill_block(kind: String, skill_name: String, description: String, accent: Color) -> VBoxContainer:
+	var block := VBoxContainer.new()
+	block.add_theme_constant_override("separation", 2)
+	var title := Label.new()
+	title.text = "%s  /  %s" % [kind, skill_name]
+	title.add_theme_font_override("font", UISkinScript.heading_font())
+	title.add_theme_font_size_override("font_size", 14)
+	title.add_theme_color_override("font_color", accent.lightened(0.24))
+	block.add_child(title)
+	var line := ColorRect.new()
+	line.custom_minimum_size = Vector2(0, 1)
+	line.color = Color(accent, 0.62)
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	block.add_child(line)
+	var body := Label.new()
+	body.text = description
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_theme_font_override("font", UISkinScript.body_font())
+	body.add_theme_font_size_override("font_size", 11)
+	body.add_theme_color_override("font_color", UISkinScript.MUTED)
+	block.add_child(body)
+	return block
 
 
 func _start_new_run(leader_id: String) -> void:
@@ -460,7 +1073,14 @@ func show_map_screen() -> void:
 	main_row.add_theme_constant_override("separation", 12)
 	page.add_child(main_row)
 
-	var map_panel := _make_panel(COLOR_SURFACE)
+	var map_panel := PanelContainer.new()
+	map_panel.name = "MapWarTable"
+	map_panel.add_theme_stylebox_override("panel", UISkinScript.rail_style(
+		Color(0.025, 0.035, 0.041, 0.91),
+		Color(str(leader["color"])),
+		3,
+		Vector2(10, 8)
+	))
 	map_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	map_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	main_row.add_child(map_panel)
@@ -472,9 +1092,25 @@ func show_map_screen() -> void:
 	map_panel.add_child(map_view)
 	map_view.setup(repository, run_state)
 
-	var side_panel := _make_panel(COLOR_SURFACE_ALT)
+	var side_panel := PanelContainer.new()
+	side_panel.name = "CampaignIntelRail"
+	side_panel.add_theme_stylebox_override("panel", UISkinScript.rail_style(
+		Color(0.035, 0.034, 0.031, 0.96),
+		UISkinScript.BRONZE,
+		3,
+		Vector2(14, 12)
+	))
 	side_panel.custom_minimum_size = Vector2(280, 0)
 	main_row.add_child(side_panel)
+	var campaign_mark := Label.new()
+	campaign_mark.text = "版图"
+	campaign_mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	campaign_mark.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	campaign_mark.add_theme_font_override("font", UISkinScript.heading_font())
+	campaign_mark.add_theme_font_size_override("font_size", 66)
+	campaign_mark.add_theme_color_override("font_color", Color(UISkinScript.BRONZE, 0.07))
+	campaign_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	side_panel.add_child(campaign_mark)
 
 	var side_box := VBoxContainer.new()
 	side_box.add_theme_constant_override("separation", 12)
@@ -482,6 +1118,7 @@ func show_map_screen() -> void:
 
 	var campaign_title := Label.new()
 	campaign_title.text = "黄天之乱"
+	campaign_title.add_theme_font_override("font", UISkinScript.heading_font())
 	campaign_title.add_theme_font_size_override("font_size", 22)
 	campaign_title.add_theme_color_override("font_color", COLOR_GOLD)
 	side_box.add_child(campaign_title)
@@ -506,7 +1143,7 @@ func show_map_screen() -> void:
 	_set_city_detail(str(leader["start_city_id"]))
 
 	var continue_text := "查看本轮三选一" if not run_state.current_node_offer.is_empty() else "继续逐鹿"
-	var continue_button := _make_button(continue_text, COLOR_GOLD.darkened(0.18))
+	var continue_button := _make_button(continue_text, COLOR_GOLD.darkened(0.18), true)
 	continue_button.tooltip_text = "生成推进、经营、机遇三个固定槽位；本轮内容会写入自动存档。"
 	continue_button.pressed.connect(_open_or_generate_node_offer)
 	side_box.add_child(continue_button)
@@ -569,31 +1206,17 @@ func show_node_offer_screen() -> void:
 	page.add_theme_constant_override("separation", 12)
 	content_host.add_child(page)
 
-	var header := HBoxContainer.new()
-	page.add_child(header)
-
-	var heading_box := VBoxContainer.new()
-	heading_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(heading_box)
-
-	var heading := Label.new()
-	heading.text = "择一而行"
-	heading.add_theme_font_size_override("font_size", 28)
-	heading.add_theme_color_override("font_color", COLOR_TEXT)
-	heading_box.add_child(heading)
-
-	var hint := Label.new()
-	hint.text = "推进位偏向攻城，经营位偏向成长恢复，机遇位更容易出现高品质节点。"
-	hint.add_theme_font_size_override("font_size", 14)
-	hint.add_theme_color_override("font_color", COLOR_MUTED)
-	heading_box.add_child(hint)
-
-	var pressure := Label.new()
-	pressure.text = "威胁 %d  ·  注视 %d" % [run_state.threat, run_state.gaze]
-	pressure.add_theme_font_size_override("font_size", 16)
-	pressure.add_theme_color_override("font_color", COLOR_GOLD)
-	pressure.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	header.add_child(pressure)
+	var pressure := HBoxContainer.new()
+	pressure.add_theme_constant_override("separation", 12)
+	pressure.add_child(_make_icon_stat("threat", str(run_state.threat), "天下威胁", Color("#DD8B52"), true))
+	pressure.add_child(_make_icon_stat("gaze", str(run_state.gaze), "天道注视", Color("#C76B8C"), true))
+	page.add_child(_make_outgame_page_header(
+		"择一而行",
+		"推进偏向攻城，经营偏向成长恢复，机遇更容易出现高品质节点。",
+		UISkinScript.BRONZE,
+		"择",
+		pressure
+	))
 
 	var cards := HBoxContainer.new()
 	cards.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -625,30 +1248,35 @@ func show_node_offer_screen() -> void:
 func _make_node_offer_card(offer: Dictionary) -> PanelContainer:
 	var quality := str(offer["quality"])
 	var quality_color: Color = QUALITY_COLORS.get(quality, COLOR_MUTED)
-	var panel := _make_accent_panel(COLOR_SURFACE, quality_color)
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var panel := _make_choice_panel(quality_color, Vector2(16, 13))
+	panel.name = "ChoiceFrame_Node_%s" % str(offer.get("offer_id", "unknown"))
 	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var slot_marks := {"advance": "进", "management": "营", "opportunity": "机"}
+	var slot_mark := Label.new()
+	slot_mark.text = str(slot_marks.get(str(offer.get("slot", "")), "择"))
+	slot_mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	slot_mark.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	slot_mark.add_theme_font_override("font", UISkinScript.heading_font())
+	slot_mark.add_theme_font_size_override("font_size", 94)
+	slot_mark.add_theme_color_override("font_color", Color(quality_color, 0.09))
+	slot_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(slot_mark)
 
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
 	panel.add_child(box)
 
 	var slot_label := Label.new()
-	slot_label.text = "%s位" % offer["slot_name"]
+	slot_label.text = "%s位  ·  %s" % [offer["slot_name"], QUALITY_NAMES.get(quality, quality)]
 	slot_label.add_theme_font_size_override("font_size", 14)
 	slot_label.add_theme_color_override("font_color", COLOR_MUTED)
 	box.add_child(slot_label)
 
-	var quality_label := Label.new()
-	quality_label.text = QUALITY_NAMES.get(quality, quality)
-	quality_label.add_theme_font_size_override("font_size", 18)
-	quality_label.add_theme_color_override("font_color", quality_color)
-	box.add_child(quality_label)
-
 	var title := Label.new()
 	title.text = str(offer["title"])
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	title.add_theme_font_size_override("font_size", 25)
+	title.add_theme_font_override("font", UISkinScript.heading_font())
+	title.add_theme_font_size_override("font_size", 27)
 	title.add_theme_color_override("font_color", COLOR_TEXT)
 	box.add_child(title)
 
@@ -661,14 +1289,14 @@ func _make_node_offer_card(offer: Dictionary) -> PanelContainer:
 	box.add_child(description)
 
 	var risk := Label.new()
-	risk.text = "风险\n%s" % offer["risk"]
+	risk.text = "风险  /  %s" % offer["risk"]
 	risk.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	risk.add_theme_font_size_override("font_size", 14)
 	risk.add_theme_color_override("font_color", Color("#E29A83"))
 	box.add_child(risk)
 
 	var reward := Label.new()
-	reward.text = "收益\n%s" % offer["reward"]
+	reward.text = "收益  /  %s" % offer["reward"]
 	reward.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	reward.add_theme_font_size_override("font_size", 14)
 	reward.add_theme_color_override("font_color", Color("#8FC9A9"))
@@ -704,6 +1332,9 @@ func show_node_preview(offer_id: String) -> void:
 	content_host.add_child(center)
 
 	var panel := _make_accent_panel(COLOR_SURFACE, quality_color)
+	panel.add_theme_stylebox_override("panel", UISkinScript.rail_style(
+		Color(0.032, 0.040, 0.045, 0.97), quality_color, 4, Vector2(20, 18)
+	))
 	panel.custom_minimum_size = Vector2(720, 0)
 	center.add_child(panel)
 
@@ -713,6 +1344,7 @@ func show_node_preview(offer_id: String) -> void:
 
 	var title := Label.new()
 	title.text = str(offer["title"])
+	title.add_theme_font_override("font", UISkinScript.heading_font())
 	title.add_theme_font_size_override("font_size", 34)
 	title.add_theme_color_override("font_color", quality_color)
 	box.add_child(title)
@@ -739,7 +1371,7 @@ func show_node_preview(offer_id: String) -> void:
 	back_button.pressed.connect(show_node_offer_screen)
 	actions.add_child(back_button)
 
-	var confirm_button := _make_button("选择此节点", quality_color.darkened(0.22))
+	var confirm_button := _make_button("选择此节点", quality_color.darkened(0.22), true)
 	confirm_button.pressed.connect(_confirm_node_selection.bind(offer_id))
 	actions.add_child(confirm_button)
 
@@ -772,6 +1404,9 @@ func show_node_entry_screen() -> void:
 	content_host.add_child(center)
 
 	var panel := _make_accent_panel(COLOR_SURFACE, quality_color)
+	panel.add_theme_stylebox_override("panel", UISkinScript.rail_style(
+		Color(0.032, 0.040, 0.045, 0.97), quality_color, 4, Vector2(20, 18)
+	))
 	panel.custom_minimum_size = Vector2(760, 0)
 	center.add_child(panel)
 
@@ -781,6 +1416,7 @@ func show_node_entry_screen() -> void:
 
 	var title := Label.new()
 	title.text = "%s · %s" % [QUALITY_NAMES.get(quality, quality), offer["title"]]
+	title.add_theme_font_override("font", UISkinScript.heading_font())
 	title.add_theme_font_size_override("font_size", 32)
 	title.add_theme_color_override("font_color", quality_color)
 	box.add_child(title)
@@ -800,7 +1436,7 @@ func show_node_entry_screen() -> void:
 	back_button.pressed.connect(_cancel_pending_node)
 	actions.add_child(back_button)
 
-	var enter_button := _make_button(_node_entry_button_text(str(offer["type"])), quality_color.darkened(0.22))
+	var enter_button := _make_button(_node_entry_button_text(str(offer["type"])), quality_color.darkened(0.22), true)
 	var can_enter := (
 		str(offer["type"]) == "siege"
 		or str(offer["type"]) == "shop"
@@ -955,45 +1591,33 @@ func show_shop_screen() -> void:
 	page.add_theme_constant_override("separation", 8)
 	content_host.add_child(page)
 
-	var header := HBoxContainer.new()
-	page.add_child(header)
-	var heading := Label.new()
-	heading.text = "战前军市" if is_boss_shop else "行商军市"
-	heading.add_theme_font_size_override("font_size", 28)
-	heading.add_theme_color_override("font_color", quality_color)
-	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(heading)
-	var copper_label := Label.new()
-	copper_label.text = "铜钱 %d" % run_state.copper
-	copper_label.add_theme_font_size_override("font_size", 20)
-	copper_label.add_theme_color_override("font_color", COLOR_GOLD)
-	header.add_child(copper_label)
-
-	var hint := Label.new()
-	hint.text = (
+	var hint_text := (
 		"Boss前商店已经固定；离店后不能再次进入本阶段商店。"
 		if is_boss_shop
 		else "商品已经固定；七折商品以折扣价显示。购买和删牌会立即自动存档。"
 	)
-	hint.add_theme_font_size_override("font_size", 14)
-	hint.add_theme_color_override("font_color", COLOR_MUTED)
-	page.add_child(hint)
+	var copper_seal := _make_resource_seal(
+		"ShopCopperSeal",
+		"copper",
+		str(run_state.copper),
+		"可用铜钱",
+		UISkinScript.BRONZE_BRIGHT
+	)
+	page.add_child(_make_outgame_page_header(
+		"战前军市" if is_boss_shop else "行商军市",
+		hint_text,
+		quality_color,
+		"市",
+		copper_seal
+	))
 
-	var card_title := Label.new()
-	card_title.text = "卡牌与将魂"
-	card_title.add_theme_font_size_override("font_size", 17)
-	card_title.add_theme_color_override("font_color", COLOR_TEXT)
-	page.add_child(card_title)
+	page.add_child(_make_section_heading("卡牌与将魂", quality_color))
 	var card_row := HBoxContainer.new()
 	card_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	card_row.add_theme_constant_override("separation", 8)
 	page.add_child(card_row)
 
-	var equipment_title := Label.new()
-	equipment_title.text = "装备"
-	equipment_title.add_theme_font_size_override("font_size", 17)
-	equipment_title.add_theme_color_override("font_color", COLOR_TEXT)
-	page.add_child(equipment_title)
+	page.add_child(_make_section_heading("军中装备", UISkinScript.BRONZE))
 	var equipment_row := HBoxContainer.new()
 	equipment_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	equipment_row.add_theme_constant_override("separation", 8)
@@ -1041,8 +1665,25 @@ func _make_shop_product_panel(product: Dictionary) -> PanelContainer:
 	var item := _get_shop_item_data(kind, item_id)
 	var rarity := str(product.get("rarity", "common"))
 	var rarity_color: Color = QUALITY_COLORS.get(rarity, COLOR_MUTED)
-	var panel := _make_accent_panel(COLOR_SURFACE, rarity_color)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", UISkinScript.rail_style(
+		Color(0.035, 0.043, 0.048, 0.96),
+		rarity_color,
+		3,
+		Vector2(11, 8)
+	))
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.custom_minimum_size = Vector2(0, 128)
+	var product_mark := Label.new()
+	product_mark.name = "ShopProductMark_%s" % str(product.get("slot_id", item_id))
+	product_mark.text = "器" if kind == "equipment" else ("魂" if kind == "soul" else _card_art_mark(item))
+	product_mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	product_mark.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	product_mark.add_theme_font_override("font", UISkinScript.heading_font())
+	product_mark.add_theme_font_size_override("font_size", 50)
+	product_mark.add_theme_color_override("font_color", Color(rarity_color, 0.10))
+	product_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(product_mark)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
 	panel.add_child(box)
@@ -1058,6 +1699,7 @@ func _make_shop_product_panel(product: Dictionary) -> PanelContainer:
 
 	var name_label := Label.new()
 	name_label.text = str(item.get("name", item_id))
+	name_label.add_theme_font_override("font", UISkinScript.heading_font())
 	name_label.add_theme_font_size_override("font_size", 19)
 	name_label.add_theme_color_override("font_color", COLOR_TEXT)
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -1074,6 +1716,7 @@ func _make_shop_product_panel(product: Dictionary) -> PanelContainer:
 		stats.add_theme_font_size_override("font_size", 13)
 		stats.add_theme_color_override("font_color", COLOR_GOLD)
 		box.add_child(stats)
+		box.add_child(_make_embedded_card_art(item, Vector2(0, 64), rarity_color))
 
 	var description := Label.new()
 	description.text = str(item.get("description", ""))
@@ -1094,10 +1737,13 @@ func _make_shop_product_panel(product: Dictionary) -> PanelContainer:
 			if bool(product.get("discounted", false))
 			else "购买 · %d铜" % price
 		)
-	var buy_button := _make_button(button_text, rarity_color.darkened(0.32))
+	var buy_button := _make_button(button_text, rarity_color.darkened(0.32), true)
 	buy_button.custom_minimum_size = Vector2(0, 38)
 	buy_button.add_theme_font_size_override("font_size", 14)
 	buy_button.disabled = sold or run_state.copper < price
+	buy_button.icon = UISkinScript.icon_texture("copper")
+	buy_button.expand_icon = true
+	buy_button.add_theme_constant_override("icon_max_width", 15)
 	buy_button.tooltip_text = (
 		"已售罄。"
 		if sold
@@ -1293,9 +1939,21 @@ func show_boss_preparation_screen() -> void:
 	var description := Label.new()
 	description.text = str(boss.get("description", ""))
 	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	description.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	description.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	description.add_theme_font_size_override("font_size", 16)
 	description.add_theme_color_override("font_color", COLOR_MUTED)
-	page.add_child(description)
+	var boss_intro := HBoxContainer.new()
+	boss_intro.add_theme_constant_override("separation", 18)
+	page.add_child(boss_intro)
+	var preparation_portrait := _make_boss_portrait(
+		boss,
+		"BossPortrait",
+		Vector2(132, 176)
+	)
+	if preparation_portrait != null:
+		boss_intro.add_child(preparation_portrait)
+	boss_intro.add_child(description)
 
 	var options := HBoxContainer.new()
 	options.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1431,6 +2089,14 @@ func show_boss_briefing_screen() -> void:
 	title.add_theme_font_size_override("font_size", 32)
 	title.add_theme_color_override("font_color", COLOR_RED.lightened(0.22))
 	box.add_child(title)
+	var briefing_portrait := _make_boss_portrait(
+		boss,
+		"BossPortrait",
+		Vector2(160, 213)
+	)
+	if briefing_portrait != null:
+		briefing_portrait.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		box.add_child(briefing_portrait)
 	var defense := Label.new()
 	defense.text = "城防 %d · 核心机制：%s" % [
 		int(boss.get("defense", 0)),
@@ -1457,11 +2123,23 @@ func show_boss_briefing_screen() -> void:
 	var back_button := _make_button("返回战前准备", Color("#3D4B59"))
 	back_button.pressed.connect(show_boss_preparation_screen)
 	actions.add_child(back_button)
-	var battle_button := _make_button("挑战Boss", Color("#744247"))
+	var battle_button := _make_button("挑战Boss", Color("#744247"), true)
 	battle_button.tooltip_text = "进入正式Boss战；Boss战不可使用的卢撤退。"
 	battle_button.pressed.connect(_start_boss_battle)
 	actions.add_child(battle_button)
 	footer_label.text = "战前休整与军市不会消耗选择次数；挑战胜利后推进阶段。"
+
+
+func _make_boss_portrait(
+	boss: Dictionary,
+	node_prefix: String,
+	minimum_size: Vector2
+) -> TextureRect:
+	var portrait := EnemyArtScript.make_texture_rect(boss, "bosses", node_prefix)
+	if portrait == null:
+		return null
+	portrait.custom_minimum_size = minimum_size
+	return portrait
 
 
 func _current_preparation_boss() -> Dictionary:
@@ -1542,25 +2220,21 @@ func _show_encounter_choice_screen() -> void:
 	var page := VBoxContainer.new()
 	page.add_theme_constant_override("separation", 12)
 	content_host.add_child(page)
-	var header := HBoxContainer.new()
-	page.add_child(header)
-	var heading := Label.new()
-	heading.text = str(event.get("title", "奇遇"))
-	heading.add_theme_font_size_override("font_size", 30)
-	heading.add_theme_color_override("font_color", quality_color)
-	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(heading)
-	var status := Label.new()
-	status.text = "军心 %d/%d · 铜钱 %d · 威胁 %d · 注视 %d" % [
-		run_state.morale,
-		run_state.max_morale,
-		run_state.copper,
-		run_state.threat,
-		run_state.gaze,
-	]
-	status.add_theme_font_size_override("font_size", 15)
-	status.add_theme_color_override("font_color", COLOR_GOLD)
-	header.add_child(status)
+	var status := HBoxContainer.new()
+	status.add_theme_constant_override("separation", 10)
+	status.add_child(_make_icon_stat("morale", "%d/%d" % [run_state.morale, run_state.max_morale], "军心", UISkinScript.TEXT, true))
+	status.add_child(_make_icon_stat("copper", str(run_state.copper), "铜钱", UISkinScript.BRONZE_BRIGHT, true))
+	status.add_child(_make_icon_stat("threat", str(run_state.threat), "威胁", Color("#DD8B52"), true))
+	status.add_child(_make_icon_stat("gaze", str(run_state.gaze), "注视", Color("#C76B8C"), true))
+	var encounter_header := _make_outgame_page_header(
+		str(event.get("title", "奇遇")),
+		"%s奇遇 · 一念既出，不可回头" % QUALITY_NAMES.get(quality, quality),
+		quality_color,
+		"遇",
+		status
+	)
+	encounter_header.name = "EncounterNarrativeHeader"
+	page.add_child(encounter_header)
 
 	var description := Label.new()
 	description.text = str(event.get("description", ""))
@@ -1573,20 +2247,38 @@ func _show_encounter_choice_screen() -> void:
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	row.add_theme_constant_override("separation", 14)
 	page.add_child(row)
-	for option in event.get("options", []):
-		row.add_child(_make_encounter_option_panel(option, quality_color))
+	var options: Array = event.get("options", [])
+	for option_index in range(options.size()):
+		row.add_child(_make_encounter_option_panel(options[option_index], quality_color, option_index))
 	footer_label.text = "选择后立即结算。需要继续挑选奖励的分支会自动保存候选。"
 
 
-func _make_encounter_option_panel(option: Dictionary, accent: Color) -> PanelContainer:
+func _make_encounter_option_panel(option: Dictionary, accent: Color, option_index: int) -> PanelContainer:
 	var effect_id := str(option.get("effect_id", ""))
-	var panel := _make_accent_panel(COLOR_SURFACE, accent)
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var panel := _make_choice_panel(accent, Vector2(14, 12))
+	panel.name = "ChoiceFrame_Encounter_%d" % option_index
+	var option_marks := ["壹", "贰", "叁"]
+	var option_mark := Label.new()
+	option_mark.name = "EncounterOptionMark_%d" % option_index
+	option_mark.text = option_marks[mini(option_index, option_marks.size() - 1)]
+	option_mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	option_mark.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	option_mark.add_theme_font_override("font", UISkinScript.heading_font())
+	option_mark.add_theme_font_size_override("font_size", 76)
+	option_mark.add_theme_color_override("font_color", Color(accent, 0.09))
+	option_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(option_mark)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
 	panel.add_child(box)
+	var path_label := Label.new()
+	path_label.text = "命途  %s" % option_marks[mini(option_index, option_marks.size() - 1)]
+	path_label.add_theme_font_size_override("font_size", 12)
+	path_label.add_theme_color_override("font_color", accent.lightened(0.22))
+	box.add_child(path_label)
 	var title := Label.new()
 	title.text = str(option.get("title", "抉择"))
+	title.add_theme_font_override("font", UISkinScript.heading_font())
 	title.add_theme_font_size_override("font_size", 22)
 	title.add_theme_color_override("font_color", COLOR_TEXT)
 	box.add_child(title)
@@ -1597,7 +2289,7 @@ func _make_encounter_option_panel(option: Dictionary, accent: Color) -> PanelCon
 	description.add_theme_font_size_override("font_size", 16)
 	description.add_theme_color_override("font_color", COLOR_MUTED)
 	box.add_child(description)
-	var choose_button := _make_button("选择", accent.darkened(0.32))
+	var choose_button := _make_button("选择", accent.darkened(0.32), true)
 	choose_button.disabled = not _encounter_option_available(effect_id)
 	if choose_button.disabled:
 		choose_button.tooltip_text = "当前铜钱、军心或牌组条件不足。"
@@ -1988,20 +2680,18 @@ func _show_encounter_reward_screen() -> void:
 	var page := VBoxContainer.new()
 	page.add_theme_constant_override("separation", 14)
 	content_host.add_child(page)
-	var heading := Label.new()
-	heading.text = {
+	var reward_title: String = {
 		"card": "择一收入牌组",
 		"equipment": "择一作为军中重器",
 		"soul": "择一收归将魂",
 	}.get(kind, "选择奖励")
-	heading.add_theme_font_size_override("font_size", 28)
-	heading.add_theme_color_override("font_color", COLOR_TEXT)
-	page.add_child(heading)
-	var hint := Label.new()
-	hint.text = "候选已经固定并写入自动存档；领取后本次奇遇结束。"
-	hint.add_theme_font_size_override("font_size", 15)
-	hint.add_theme_color_override("font_color", COLOR_MUTED)
-	page.add_child(hint)
+	var reward_mark := "器" if kind == "equipment" else ("魂" if kind == "soul" else "牌")
+	page.add_child(_make_outgame_page_header(
+		reward_title,
+		"候选已由命途定下 · 领取后本次奇遇结束",
+		COLOR_GOLD,
+		reward_mark
+	))
 	var row := HBoxContainer.new()
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	row.add_theme_constant_override("separation", 14)
@@ -2021,8 +2711,17 @@ func _make_encounter_reward_panel(kind: String, item_id: String) -> PanelContain
 	)
 	var rarity := str(item.get("rarity", "common"))
 	var rarity_color: Color = QUALITY_COLORS.get(rarity, COLOR_MUTED)
-	var panel := _make_accent_panel(COLOR_SURFACE, rarity_color)
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var panel := _make_choice_panel(rarity_color, Vector2(16, 13))
+	panel.name = "ChoiceFrame_EncounterReward_%s_%s" % [kind, item_id]
+	var reward_mark := Label.new()
+	reward_mark.text = "器" if kind == "equipment" else ("魂" if kind == "soul" else _card_art_mark(item))
+	reward_mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	reward_mark.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	reward_mark.add_theme_font_override("font", UISkinScript.heading_font())
+	reward_mark.add_theme_font_size_override("font_size", 84)
+	reward_mark.add_theme_color_override("font_color", Color(rarity_color, 0.09))
+	reward_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(reward_mark)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 9)
 	panel.add_child(box)
@@ -2038,6 +2737,7 @@ func _make_encounter_reward_panel(kind: String, item_id: String) -> PanelContain
 	title.text = str(item.get("name", item_id))
 	if kind != "equipment":
 		title.text = "%d令 · %s" % [int(item.get("cost", 0)), title.text]
+	title.add_theme_font_override("font", UISkinScript.heading_font())
 	title.add_theme_font_size_override("font_size", 22)
 	title.add_theme_color_override("font_color", COLOR_TEXT)
 	box.add_child(title)
@@ -2051,6 +2751,8 @@ func _make_encounter_reward_panel(kind: String, item_id: String) -> PanelContain
 		stats.add_theme_font_size_override("font_size", 15)
 		stats.add_theme_color_override("font_color", COLOR_GOLD)
 		box.add_child(stats)
+	if ["card", "soul"].has(kind):
+		box.add_child(_make_embedded_card_art(item, Vector2(0, 145), rarity_color))
 	var description := Label.new()
 	description.text = str(item.get("description", ""))
 	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -2058,7 +2760,7 @@ func _make_encounter_reward_panel(kind: String, item_id: String) -> PanelContain
 	description.add_theme_font_size_override("font_size", 16)
 	description.add_theme_color_override("font_color", COLOR_MUTED)
 	box.add_child(description)
-	var choose_button := _make_button("领取", rarity_color.darkened(0.3))
+	var choose_button := _make_button("领取", rarity_color.darkened(0.3), true)
 	choose_button.pressed.connect(_claim_encounter_reward.bind(kind, item_id))
 	box.add_child(choose_button)
 	return panel
@@ -2097,27 +2799,21 @@ func show_rest_screen() -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	content_host.add_child(center)
 	var box := VBoxContainer.new()
-	box.custom_minimum_size = Vector2(820, 0)
+	box.custom_minimum_size = Vector2(920, 0)
 	box.add_theme_constant_override("separation", 14)
 	center.add_child(box)
 
-	var heading := Label.new()
-	heading.text = "暂息兵锋"
-	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	heading.add_theme_font_size_override("font_size", 32)
-	heading.add_theme_color_override("font_color", quality_color)
-	box.add_child(heading)
-
-	var status := Label.new()
-	status.text = "当前军心 %d / %d · 铜钱 %d\n只能选择一项；结算后不能返回本轮三选一。" % [
-		run_state.morale,
-		run_state.max_morale,
-		run_state.copper,
-	]
-	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	status.add_theme_font_size_override("font_size", 16)
-	status.add_theme_color_override("font_color", COLOR_MUTED)
-	box.add_child(status)
+	var status := HBoxContainer.new()
+	status.add_theme_constant_override("separation", 12)
+	status.add_child(_make_icon_stat("morale", "%d/%d" % [run_state.morale, run_state.max_morale], "当前军心", UISkinScript.TEXT))
+	status.add_child(_make_icon_stat("copper", str(run_state.copper), "铜钱", UISkinScript.BRONZE_BRIGHT))
+	box.add_child(_make_outgame_page_header(
+		"暂息兵锋",
+		"只能选择一项；结算后不能返回本轮三选一。",
+		quality_color,
+		"整",
+		status
+	))
 
 	var choices := HBoxContainer.new()
 	choices.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -2150,13 +2846,25 @@ func _make_rest_option_panel(
 	option: String,
 	color: Color
 ) -> PanelContainer:
-	var panel := _make_accent_panel(COLOR_SURFACE, color)
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var panel := _make_choice_panel(color, Vector2(18, 16))
+	panel.name = "ChoiceFrame_Rest_%s" % option
+	panel.custom_minimum_size = Vector2(0, 250)
+	var mark := Label.new()
+	mark.name = "RestChoiceMark_%s" % option
+	mark.text = "息" if option == "recover" else "备"
+	mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	mark.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	mark.add_theme_font_override("font", UISkinScript.heading_font())
+	mark.add_theme_font_size_override("font_size", 100)
+	mark.add_theme_color_override("font_color", Color(color, 0.09))
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(mark)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 12)
 	panel.add_child(box)
 	var title := Label.new()
 	title.text = title_text
+	title.add_theme_font_override("font", UISkinScript.heading_font())
 	title.add_theme_font_size_override("font_size", 25)
 	title.add_theme_color_override("font_color", COLOR_TEXT)
 	box.add_child(title)
@@ -2167,7 +2875,7 @@ func _make_rest_option_panel(
 	description.add_theme_font_size_override("font_size", 17)
 	description.add_theme_color_override("font_color", COLOR_MUTED)
 	box.add_child(description)
-	var choose_button := _make_button("选择%s" % title_text, color.darkened(0.3))
+	var choose_button := _make_button("选择%s" % title_text, color.darkened(0.3), true)
 	choose_button.pressed.connect(_complete_rest.bind(option))
 	box.add_child(choose_button)
 	return panel
@@ -2346,8 +3054,8 @@ func _make_recruit_option_panel(option: Dictionary) -> PanelContainer:
 	)
 	var rarity := str(item.get("rarity", "common"))
 	var rarity_color: Color = QUALITY_COLORS.get(rarity, COLOR_MUTED)
-	var panel := _make_accent_panel(COLOR_SURFACE, rarity_color)
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var panel := _make_choice_panel(rarity_color)
+	panel.name = "ChoiceFrame_Recruit_%s_%s" % [kind, item_id]
 	panel.custom_minimum_size = Vector2(250, 0)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 9)
@@ -2377,6 +3085,7 @@ func _make_recruit_option_panel(option: Dictionary) -> PanelContainer:
 	stats_label.add_theme_font_size_override("font_size", 15)
 	stats_label.add_theme_color_override("font_color", COLOR_GOLD)
 	box.add_child(stats_label)
+	box.add_child(_make_embedded_card_art(item, Vector2(0, 150), rarity_color))
 
 	var description := Label.new()
 	description.text = str(item.get("description", ""))
@@ -2388,7 +3097,8 @@ func _make_recruit_option_panel(option: Dictionary) -> PanelContainer:
 
 	var choose_button := _make_button(
 		"收归将魂" if kind == "soul" else "招入牌组",
-		rarity_color.darkened(0.3)
+		rarity_color.darkened(0.3),
+		true
 	)
 	choose_button.pressed.connect(_claim_recruit_option.bind(kind, item_id))
 	box.add_child(choose_button)
@@ -2427,116 +3137,488 @@ func show_battle_screen() -> void:
 		return
 
 	_clear_content()
+	_set_shell_chrome_visible(false)
 	build_label.text = "%s · 第%d回合" % [battle.node.get("title", "攻城"), battle.player_turn]
 
-	var page := HBoxContainer.new()
-	page.add_theme_constant_override("separation", 10)
-	content_host.add_child(page)
+	var screen := Control.new()
+	screen.name = "BattleScreen"
+	screen.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	screen.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	content_host.add_child(screen)
 
-	var battle_left := VBoxContainer.new()
-	battle_left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	battle_left.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	battle_left.add_theme_constant_override("separation", 4)
-	page.add_child(battle_left)
+	var backdrop := TextureRect.new()
+	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	backdrop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	backdrop.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	backdrop.texture = load("res://assets/ui/command_tent_table.png") as Texture2D
+	backdrop.modulate = Color(0.80, 0.80, 0.80, 1.0)
+	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen.add_child(backdrop)
 
-	var top_row := HBoxContainer.new()
-	top_row.add_theme_constant_override("separation", 6)
-	battle_left.add_child(top_row)
-	var morale_stat := _make_battle_stat("我方军心", "%d / %d" % [battle.player_morale, battle.player_max_morale], COLOR_TEXT, true)
-	_attach_battle_detail(morale_stat, _battle_stat_detail("我方军心"))
-	top_row.add_child(morale_stat)
-	var defense_stat := _make_battle_stat("敌方城防", "%d / %d" % [battle.enemy_defense, battle.enemy_max_defense], Color("#E5B64E"), true)
-	_attach_battle_detail(defense_stat, _battle_stat_detail("敌方城防"))
-	top_row.add_child(defense_stat)
-	var orders_stat := _make_battle_stat("军令", str(battle.orders), Color("#70B7E6"))
-	_attach_battle_detail(orders_stat, _battle_stat_detail("军令"))
-	top_row.add_child(orders_stat)
-	var stored_stat := _make_battle_stat("蓄势", str(battle.stored_orders), Color("#8FC9A9"))
-	_attach_battle_detail(stored_stat, _battle_stat_detail("蓄势"))
-	top_row.add_child(stored_stat)
-	var momentum_stat := _make_battle_stat("战势", "%+d · %s" % [battle.momentum, battle.momentum_name()], _momentum_color(battle.momentum), true)
-	_attach_battle_detail(momentum_stat, _battle_stat_detail("战势"))
-	top_row.add_child(momentum_stat)
-	var situation_stat := _make_battle_stat("本轮战况", "%+d · %s" % [battle.round_situation_score, battle.round_situation_name()], _situation_color(battle.round_situation_score), true)
-	_attach_battle_detail(situation_stat, _battle_stat_detail("本轮战况"))
-	top_row.add_child(situation_stat)
-	var deck_stat := _make_battle_stat("牌堆", "%d / %d" % [battle.draw_pile.size(), battle.discard_pile.size()], COLOR_MUTED)
-	_attach_battle_detail(deck_stat, _battle_stat_detail("牌堆"))
-	top_row.add_child(deck_stat)
-	var fallen_stat := _make_battle_stat("战殁", str(battle.fallen_souls.size()), QUALITY_COLORS["legendary"])
-	_attach_battle_detail(fallen_stat, _battle_stat_detail("战殁"))
-	top_row.add_child(fallen_stat)
+	var veil := ColorRect.new()
+	veil.set_anchors_preset(Control.PRESET_FULL_RECT)
+	veil.color = Color(0.01, 0.015, 0.02, 0.22)
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen.add_child(veil)
 
-	var intent_panel := _make_battle_intent_panel()
-	battle_left.add_child(intent_panel)
+	var page := VBoxContainer.new()
+	page.set_anchors_preset(Control.PRESET_FULL_RECT)
+	page.add_theme_constant_override("separation", 7)
+	screen.add_child(page)
+	page.add_child(_make_enemy_command_strip())
 
-	var battlefield := _make_panel(COLOR_SURFACE)
-	battlefield.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	battle_left.add_child(battlefield)
-	var field_box := VBoxContainer.new()
-	field_box.add_theme_constant_override("separation", 4)
-	battlefield.add_child(field_box)
+	var middle := HBoxContainer.new()
+	middle.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	middle.add_theme_constant_override("separation", 8)
+	page.add_child(middle)
+	middle.add_child(_make_battle_table())
+	middle.add_child(_make_battle_intel_scroll())
 
-	field_box.add_child(_make_formation_row("敌方阵法", battle.enemy_formation, true))
-	field_box.add_child(_make_battle_slots_row("敌方后援", "enemy_rear", battle.enemy_rear))
-	field_box.add_child(_make_battle_slots_row("敌方前军", "enemy_front", battle.enemy_front))
-
-	var defense_row := HBoxContainer.new()
-	defense_row.add_theme_constant_override("separation", 8)
-	field_box.add_child(defense_row)
-	var momentum_label := Label.new()
-	momentum_label.text = "战势  %s  %+d" % [battle.momentum_name(), battle.momentum]
-	momentum_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	momentum_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	momentum_label.add_theme_font_size_override("font_size", 17)
-	momentum_label.add_theme_color_override("font_color", _momentum_color(battle.momentum))
-	defense_row.add_child(momentum_label)
-	var defense_button := _make_drag_button("敌方城防 %d" % battle.enemy_defense, Color("#72542B"))
-	defense_button.custom_minimum_size = Vector2(210, 40)
-	defense_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_prepare_battle_drop_target(defense_button, "enemy_defense")
-	_attach_battle_detail(defense_button, _battle_stat_detail("敌方城防"))
-	defense_button.pressed.connect(_on_battle_target_pressed.bind("enemy_defense"))
-	defense_row.add_child(defense_button)
-
-	field_box.add_child(_make_battle_slots_row("我方前军", "player_front", battle.player_front))
-	field_box.add_child(_make_battle_slots_row("我方后援", "player_rear", battle.player_rear))
-	field_box.add_child(_make_formation_row("我方阵法", battle.player_formation, false))
-
-	if not battle.pending_choice.is_empty():
-		battle_left.add_child(_make_pending_battle_choice())
-
-	var hand_scroll := ScrollContainer.new()
-	hand_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hand_scroll.custom_minimum_size = Vector2(0, 104)
-	battle_left.add_child(hand_scroll)
-
-	var hand_row := HBoxContainer.new()
-	hand_row.add_theme_constant_override("separation", 8)
-	hand_scroll.add_child(hand_row)
-	for hand_index in range(battle.hand.size()):
-		hand_row.add_child(_make_hand_card_button(hand_index))
-
-	var battle_side := VBoxContainer.new()
-	battle_side.custom_minimum_size = Vector2(286, 0)
-	battle_side.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	battle_side.add_theme_constant_override("separation", 8)
-	page.add_child(battle_side)
-	battle_detail_host = VBoxContainer.new()
-	battle_detail_host.custom_minimum_size = Vector2(286, 0)
-	battle_detail_host.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	battle_detail_host.add_theme_constant_override("separation", 8)
-	battle_side.add_child(battle_detail_host)
-	_render_battle_detail_panel()
-	battle_side.add_child(_make_battle_action_panel())
+	page.add_child(_make_player_command_deck())
 
 	footer_label.text = _battle_footer_text()
 
 
+func _make_enemy_command_strip() -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.name = "EnemyCommandStrip"
+	panel.custom_minimum_size = Vector2(0, 80)
+	panel.add_theme_stylebox_override("panel", UISkinScript.band_style(
+		Color(0.025, 0.025, 0.023, 0.97),
+		UISkinScript.BRONZE,
+		3,
+		Vector2(15, 8)
+	))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	panel.add_child(row)
+
+	var enemy_box := HBoxContainer.new()
+	enemy_box.custom_minimum_size = Vector2(390, 0)
+	enemy_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	enemy_box.size_flags_stretch_ratio = 1.0
+	enemy_box.add_theme_constant_override("separation", 8)
+	row.add_child(enemy_box)
+	if battle.is_boss_battle():
+		var battle_boss := repository.get_item("bosses", str(battle.boss_id))
+		var boss_portrait := _make_boss_portrait(
+			battle_boss,
+			"BattleBossPortrait",
+			Vector2(44, 58)
+		)
+		if boss_portrait != null:
+			enemy_box.add_child(boss_portrait)
+	var enemy_copy := VBoxContainer.new()
+	enemy_copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	enemy_box.add_child(enemy_copy)
+	var enemy_name := Label.new()
+	enemy_name.text = str(battle.encounter.get("name", battle.node.get("title", "敌军")))
+	enemy_name.add_theme_font_override("font", UISkinScript.heading_font())
+	enemy_name.add_theme_font_size_override("font_size", 24)
+	enemy_name.add_theme_color_override("font_color", UISkinScript.TEXT)
+	enemy_copy.add_child(enemy_name)
+	var battle_kind := Label.new()
+	battle_kind.text = battle.battle_briefing_title()
+	battle_kind.add_theme_font_override("font", UISkinScript.body_font())
+	battle_kind.add_theme_font_size_override("font_size", 11)
+	battle_kind.add_theme_color_override("font_color", UISkinScript.BRONZE_BRIGHT)
+	battle_kind.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	enemy_copy.add_child(battle_kind)
+
+	var defense_button := _make_battle_core_status(
+		"EnemyDefenseCoreStatus",
+		"敌方城防 %d/%d" % [battle.enemy_defense, battle.enemy_max_defense],
+		UISkinScript.BRONZE,
+		"defense",
+		_battle_stat_detail("敌方城防"),
+		true
+	)
+	_prepare_battle_drop_target(defense_button, "enemy_defense")
+	defense_button.pressed.connect(_on_battle_target_pressed.bind("enemy_defense"))
+	row.add_child(defense_button)
+
+	var right_flank := HBoxContainer.new()
+	right_flank.custom_minimum_size = Vector2(390, 0)
+	right_flank.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_flank.size_flags_stretch_ratio = 1.0
+	right_flank.add_theme_constant_override("separation", 14)
+	row.add_child(right_flank)
+
+	var intent_box := VBoxContainer.new()
+	intent_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_flank.add_child(intent_box)
+	var intel_title := Label.new()
+	intel_title.text = "战斗情报 · %s" % battle.enemy_intent_text()
+	intel_title.add_theme_font_override("font", UISkinScript.body_font())
+	intel_title.add_theme_font_size_override("font_size", 17)
+	intel_title.add_theme_color_override("font_color", UISkinScript.DANGER.lightened(0.18))
+	intel_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	intent_box.add_child(intel_title)
+	var reason := Label.new()
+	reason.text = "敌方行动 · %s  |  行动原因 %s  |  阵法 %s  |  妖术 %s" % [
+		battle.enemy_intent_text(),
+		battle.enemy_intent_reason_text(),
+		_enemy_record_name(str(battle.encounter.get("formation_id", "")), "无"),
+		_enemy_record_name(str(battle.encounter.get("spell_id", "")), "无"),
+	]
+	reason.add_theme_font_override("font", UISkinScript.body_font())
+	reason.add_theme_font_size_override("font_size", 11)
+	reason.add_theme_color_override("font_color", UISkinScript.MUTED)
+	reason.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	intent_box.add_child(reason)
+	if battle.is_boss_battle():
+		var mechanic := Label.new()
+		mechanic.text = "Boss机制 · %s" % str(battle.encounter.get("core_mechanic", "未知"))
+		mechanic.add_theme_font_size_override("font_size", 11)
+		mechanic.add_theme_color_override("font_color", UISkinScript.BRONZE_BRIGHT)
+		intent_box.add_child(mechanic)
+
+	var enemy_art_chips := HBoxContainer.new()
+	enemy_art_chips.add_theme_constant_override("separation", 4)
+	right_flank.add_child(enemy_art_chips)
+	var formation_chip := _make_enemy_art_chip(
+		str(battle.encounter.get("formation_id", "")),
+		"EnemyFormationArt"
+	)
+	if formation_chip != null:
+		enemy_art_chips.add_child(formation_chip)
+	var spell_chip := _make_enemy_art_chip(
+		str(battle.encounter.get("spell_id", "")),
+		"EnemySpellArt"
+	)
+	if spell_chip != null:
+		enemy_art_chips.add_child(spell_chip)
+
+	var round_box := VBoxContainer.new()
+	round_box.custom_minimum_size = Vector2(92, 0)
+	right_flank.add_child(round_box)
+	var round_value := Label.new()
+	round_value.text = "第 %d 回合" % battle.player_turn
+	round_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	round_value.add_theme_font_override("font", UISkinScript.heading_font())
+	round_value.add_theme_font_size_override("font_size", 22)
+	round_value.add_theme_color_override("font_color", UISkinScript.TEXT)
+	round_box.add_child(round_value)
+	var phase := Label.new()
+	phase.text = "我方行动"
+	phase.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	phase.add_theme_font_size_override("font_size", 11)
+	phase.add_theme_color_override("font_color", UISkinScript.WEI.lightened(0.28))
+	round_box.add_child(phase)
+	_attach_battle_detail(panel, {
+		"title": "战斗情报",
+		"subtitle": battle.battle_briefing_title(),
+		"body": battle.detailed_enemy_intent_text(),
+		"keywords": _keyword_keys_for_text(battle.detailed_enemy_intent_text(), ["breach", "momentum"]),
+	})
+	return panel
+
+
+func _make_enemy_art_chip(record_id: String, node_prefix: String) -> Button:
+	if record_id.is_empty():
+		return null
+	var record := repository.get_item("enemies", record_id)
+	var art := EnemyArtScript.make_texture_rect(record, "", node_prefix)
+	if art == null:
+		return null
+	var button := _make_button("", UISkinScript.BRONZE.darkened(0.42))
+	button.name = "%sChip_%s" % [node_prefix, record_id]
+	button.custom_minimum_size = Vector2(48, 52)
+	button.tooltip_text = "%s｜%s" % [
+		str(record.get("name", "敌方战术")),
+		str(record.get("description", "")),
+	]
+	art.set_anchors_preset(Control.PRESET_FULL_RECT)
+	art.offset_left = 3
+	art.offset_top = 3
+	art.offset_right = -3
+	art.offset_bottom = -3
+	button.add_child(art)
+	_attach_battle_detail(button, {
+		"title": str(record.get("name", "敌方战术")),
+		"subtitle": "敌方阵法" if str(record.get("record_type", "")) == "formation" else "敌方妖术",
+		"body": str(record.get("description", "")),
+		"keywords": _keyword_keys_for_text(str(record.get("description", "")), ["breach", "momentum"]),
+	})
+	return button
+
+
+func _make_battle_core_status(
+	node_name: String,
+	text: String,
+	accent: Color,
+	icon_name: String,
+	detail: Dictionary,
+	accepts_battle_drop: bool = false
+) -> Button:
+	var button := _make_drag_button(text, accent.darkened(0.22)) if accepts_battle_drop else _make_button(text, accent.darkened(0.22))
+	button.name = node_name
+	button.custom_minimum_size = Vector2(190, 48)
+	button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	UISkinScript.apply_battle_slot(button, accent, true)
+	button.icon = UISkinScript.icon_texture(icon_name)
+	button.expand_icon = true
+	button.add_theme_constant_override("icon_max_width", 22)
+	_attach_battle_detail(button, detail)
+	return button
+
+
+func _make_battle_table() -> PanelContainer:
+	var table := PanelContainer.new()
+	table.name = "BattleTable"
+	table.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	table.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var table_style := StyleBoxFlat.new()
+	table_style.bg_color = Color(0.015, 0.022, 0.026, 0.60)
+	table_style.content_margin_left = 10
+	table_style.content_margin_right = 10
+	table_style.content_margin_top = 8
+	table_style.content_margin_bottom = 8
+	table.add_theme_stylebox_override("panel", table_style)
+	if not battle.pending_choice.is_empty():
+		table.add_child(_make_pending_battle_choice())
+		return table
+	var field_box := VBoxContainer.new()
+	field_box.name = "BattleFieldLayer"
+	field_box.add_theme_constant_override("separation", 3)
+	table.add_child(field_box)
+	field_box.add_child(_make_formation_row("敌方阵法", battle.enemy_formation, true))
+	field_box.add_child(_make_battle_slots_row("敌方后援", "enemy_rear", battle.enemy_rear))
+	field_box.add_child(_make_battle_slots_row("敌方前军", "enemy_front", battle.enemy_front))
+	field_box.add_child(_make_momentum_spine())
+	field_box.add_child(_make_battle_slots_row("我方前军", "player_front", battle.player_front))
+	field_box.add_child(_make_battle_slots_row("我方后援", "player_rear", battle.player_rear))
+	field_box.add_child(_make_formation_row("我方阵法", battle.player_formation, false))
+	return table
+
+
+func _make_momentum_spine() -> PanelContainer:
+	var spine := PanelContainer.new()
+	spine.name = "BattleMomentumSpine"
+	spine.custom_minimum_size = Vector2(0, 44)
+	var accent := _momentum_color(battle.momentum)
+	spine.add_theme_stylebox_override("panel", UISkinScript.band_style(
+		Color(0.035, 0.032, 0.029, 0.97),
+		accent,
+		2,
+		Vector2(9, 5)
+	))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	spine.add_child(row)
+	var state := Label.new()
+	state.custom_minimum_size = Vector2(178, 0)
+	state.text = "战势  %s  %+d" % [
+		battle.momentum_name(),
+		battle.momentum,
+	]
+	state.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	state.add_theme_font_override("font", UISkinScript.heading_font())
+	state.add_theme_font_size_override("font_size", 16)
+	state.add_theme_color_override("font_color", accent)
+	row.add_child(state)
+
+	var track := HBoxContainer.new()
+	track.name = "BattleMomentumTrack"
+	track.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	track.add_theme_constant_override("separation", 3)
+	row.add_child(track)
+	for value in range(-3, 4):
+		var segment := PanelContainer.new()
+		segment.custom_minimum_size = Vector2(38, 26)
+		segment.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var segment_color := _momentum_color(value)
+		var active := value == battle.momentum
+		segment.add_theme_stylebox_override("panel", UISkinScript.panel_style(
+			Color(segment_color, 0.52 if active else 0.10),
+			segment_color if active else Color(segment_color, 0.32),
+			2 if active else 1,
+			Vector2(2, 1),
+			1
+		))
+		track.add_child(segment)
+		var number := Label.new()
+		number.text = "%+d" % value
+		number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		number.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		number.add_theme_font_size_override("font_size", 12 if active else 10)
+		number.add_theme_color_override("font_color", Color.WHITE if active else UISkinScript.MUTED)
+		segment.add_child(number)
+
+	var round_state := Label.new()
+	round_state.custom_minimum_size = Vector2(190, 0)
+	round_state.text = "本轮战况  %+d · %s" % [battle.round_situation_score, battle.round_situation_name()]
+	round_state.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	round_state.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	round_state.add_theme_font_size_override("font_size", 12)
+	round_state.add_theme_color_override("font_color", UISkinScript.BRONZE_BRIGHT)
+	row.add_child(round_state)
+	_attach_battle_detail(spine, _battle_stat_detail("战势"))
+	return spine
+
+
+func _make_battle_intel_scroll() -> PanelContainer:
+	var scroll_panel := PanelContainer.new()
+	scroll_panel.name = "BattleIntelScroll"
+	scroll_panel.custom_minimum_size = Vector2(282, 0)
+	scroll_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll_panel.add_theme_stylebox_override("panel", UISkinScript.rail_style(
+		Color(0.035, 0.034, 0.031, 0.97),
+		UISkinScript.BRONZE,
+		3,
+		Vector2(6, 6)
+	))
+	var watermark := Label.new()
+	watermark.text = "军情"
+	watermark.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	watermark.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	watermark.add_theme_font_override("font", UISkinScript.heading_font())
+	watermark.add_theme_font_size_override("font_size", 64)
+	watermark.add_theme_color_override("font_color", Color(UISkinScript.BRONZE, 0.07))
+	watermark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scroll_panel.add_child(watermark)
+	battle_detail_host = VBoxContainer.new()
+	battle_detail_host.custom_minimum_size = Vector2(268, 0)
+	battle_detail_host.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll_panel.add_child(battle_detail_host)
+	_render_battle_detail_panel()
+	return scroll_panel
+
+
+func _make_player_command_deck() -> PanelContainer:
+	var deck := PanelContainer.new()
+	deck.name = "PlayerCommandDeck"
+	deck.custom_minimum_size = Vector2(0, 220)
+	deck.add_theme_stylebox_override("panel", UISkinScript.band_style(
+		Color(0.018, 0.025, 0.029, 0.98),
+		UISkinScript.BRONZE,
+		3,
+		Vector2(8, 6)
+	))
+	var deck_root := Control.new()
+	deck.add_child(deck_root)
+	var row := HBoxContainer.new()
+	row.set_anchors_preset(Control.PRESET_FULL_RECT)
+	row.add_theme_constant_override("separation", 8)
+	deck_root.add_child(row)
+	var action_panel := _make_battle_action_panel()
+	action_panel.custom_minimum_size = Vector2(220, 0)
+	row.add_child(action_panel)
+
+	var hand_fan: Control = BattleHandViewScript.new()
+	hand_fan.name = "BattleHandFan"
+	hand_fan.custom_minimum_size = Vector2(0, 208)
+	hand_fan.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hand_fan.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	row.add_child(hand_fan)
+	var hand_cards := []
+	for hand_index in range(battle.hand.size()):
+		hand_cards.append(_make_hand_card_button(hand_index))
+	hand_fan.call("set_cards", hand_cards)
+
+	row.add_child(_make_player_turn_controls())
+
+	var morale_button := _make_battle_core_status(
+		"PlayerMoraleCoreStatus",
+		"我方军心 %d/%d" % [battle.player_morale, battle.player_max_morale],
+		UISkinScript.STORM,
+		"morale",
+		_battle_stat_detail("我方军心")
+	)
+	morale_button.anchor_left = 0.5
+	morale_button.anchor_right = 0.5
+	morale_button.offset_left = -95
+	morale_button.offset_top = -16
+	morale_button.offset_right = 95
+	morale_button.offset_bottom = 32
+	morale_button.z_index = 20
+	deck_root.add_child(morale_button)
+	return deck
+
+
+func _make_player_turn_controls() -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.name = "BattleTurnControls"
+	panel.custom_minimum_size = Vector2(210, 0)
+	panel.add_theme_stylebox_override("panel", UISkinScript.rail_style(
+		Color(0.025, 0.032, 0.037, 0.96),
+		UISkinScript.BRONZE_DARK,
+		3,
+		Vector2(10, 8)
+	))
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 5)
+	panel.add_child(box)
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 8)
+	box.add_child(header)
+	var title := Label.new()
+	title.text = "我方军令"
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title.add_theme_font_override("font", UISkinScript.heading_font())
+	title.add_theme_font_size_override("font_size", 18)
+	title.add_theme_color_override("font_color", UISkinScript.TEXT)
+	header.add_child(title)
+	var order_seal := PanelContainer.new()
+	order_seal.name = "PlayerOrderSeal"
+	order_seal.custom_minimum_size = Vector2(50, 50)
+	var seal_style := UISkinScript.panel_style(
+		Color(UISkinScript.STORM, 0.48),
+		UISkinScript.BRONZE_BRIGHT,
+		2,
+		Vector2(3, 1),
+		25
+	)
+	seal_style.shadow_color = Color(UISkinScript.STORM, 0.42)
+	seal_style.shadow_size = 9
+	order_seal.add_theme_stylebox_override("panel", seal_style)
+	header.add_child(order_seal)
+	var order_value := Label.new()
+	order_value.text = str(battle.orders)
+	order_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	order_value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	order_value.add_theme_font_override("font", UISkinScript.heading_font())
+	order_value.add_theme_font_size_override("font_size", 25)
+	order_value.add_theme_color_override("font_color", Color.WHITE)
+	order_seal.add_child(order_value)
+	var stats := GridContainer.new()
+	stats.columns = 2
+	stats.add_theme_constant_override("h_separation", 12)
+	stats.add_theme_constant_override("v_separation", 5)
+	stats.add_child(_make_icon_stat("morale", "%d/%d" % [battle.player_morale, battle.player_max_morale], "军心", UISkinScript.TEXT, true))
+	stats.add_child(_make_icon_stat("stored", str(battle.stored_orders), "蓄势", UISkinScript.JADE, true))
+	stats.add_child(_make_icon_stat("deck", "%d/%d" % [battle.draw_pile.size(), battle.discard_pile.size()], "牌堆/弃牌", UISkinScript.MUTED, true))
+	stats.add_child(_make_icon_stat("fallen", str(battle.fallen_souls.size()), "战殁", UISkinScript.BRONZE_BRIGHT, true))
+	box.add_child(stats)
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(spacer)
+	var end_turn := _make_button("结束回合", Color("#74552D"))
+	end_turn.custom_minimum_size = Vector2(0, 44)
+	end_turn.add_theme_font_size_override("font_size", 14)
+	UISkinScript.apply_button(end_turn, UISkinScript.BRONZE, true)
+	end_turn.disabled = not battle.pending_choice.is_empty()
+	end_turn.pressed.connect(_end_battle_turn)
+	box.add_child(end_turn)
+	return panel
+
+
 func _make_battle_stat(caption: String, value: String, color: Color, important: bool = false) -> PanelContainer:
-	var panel := _make_accent_panel(COLOR_SURFACE_ALT, color.darkened(0.15)) if important else _make_panel(COLOR_SURFACE_ALT)
+	var panel := _make_accent_panel(COLOR_IRON_RAISED, color.darkened(0.18)) if important else _make_panel(COLOR_IRON_RAISED)
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	panel.custom_minimum_size = Vector2(112, 52) if important else Vector2(74, 48)
+	var panel_style := panel.get_theme_stylebox("panel").duplicate() as StyleBoxFlat
+	panel_style.content_margin_left = 7
+	panel_style.content_margin_top = 6
+	panel_style.content_margin_right = 7
+	panel_style.content_margin_bottom = 6
+	panel_style.corner_radius_top_left = 3
+	panel_style.corner_radius_top_right = 3
+	panel_style.corner_radius_bottom_left = 3
+	panel_style.corner_radius_bottom_right = 3
+	panel.add_theme_stylebox_override("panel", panel_style)
 	var box := VBoxContainer.new()
 	panel.add_child(box)
 	var value_label := Label.new()
@@ -2555,7 +3637,7 @@ func _make_battle_stat(caption: String, value: String, color: Color, important: 
 
 
 func _make_battle_intent_panel() -> PanelContainer:
-	var panel := _make_panel(Color("#241F1A"))
+	var panel := _make_battle_frame("BattleIntentFrame", Color("#201B17"), COLOR_GOLD.darkened(0.18), 2)
 	var style := panel.get_theme_stylebox("panel").duplicate() as StyleBoxFlat
 	style.content_margin_left = 10
 	style.content_margin_top = 7
@@ -2654,14 +3736,72 @@ func _make_formation_row(caption: String, formation: Dictionary, enemy_side: boo
 	var title := str(formation.get("name", "空阵法槽"))
 	var description := str(formation.get("description", "没有阵法。阵法牌会占据此槽，新阵法会替换旧阵法。"))
 	var button := _make_drag_button("%s｜%s" % [title, description], Color("#5C4B2F") if not formation.is_empty() else Color("#303B47"))
-	button.custom_minimum_size = Vector2(0, 32)
+	button.custom_minimum_size = Vector2(0, 36)
 	button.add_theme_font_size_override("font_size", 12)
 	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UISkinScript.apply_battle_slot(
+		button,
+		UISkinScript.DANGER.darkened(0.20) if enemy_side else UISkinScript.STORM,
+		not formation.is_empty()
+	)
 	_attach_battle_detail(button, _formation_detail(caption, formation, enemy_side))
+	if not formation.is_empty():
+		var formation_texture := _formation_art_texture(formation, enemy_side)
+		if formation_texture != null:
+			var side := "enemy" if enemy_side else "player"
+			var formation_art := TextureRect.new()
+			formation_art.name = "BattleFormationArt_%s_%s" % [side, str(formation.get("id", "unknown"))]
+			formation_art.set_anchors_preset(Control.PRESET_FULL_RECT)
+			formation_art.offset_left = 2
+			formation_art.offset_top = 2
+			formation_art.offset_right = -2
+			formation_art.offset_bottom = -2
+			formation_art.texture = formation_texture
+			formation_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			formation_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+			formation_art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+			formation_art.modulate = Color(0.76, 0.76, 0.76, 0.50)
+			formation_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			button.add_child(formation_art)
+			var veil := ColorRect.new()
+			veil.set_anchors_preset(Control.PRESET_FULL_RECT)
+			veil.color = Color(0.015, 0.02, 0.026, 0.40)
+			veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			button.add_child(veil)
+			var formation_title := Label.new()
+			formation_title.name = "BattleFormationTitle_%s_%s" % [side, str(formation.get("id", "unknown"))]
+			formation_title.set_anchors_preset(Control.PRESET_FULL_RECT)
+			formation_title.offset_left = 10
+			formation_title.offset_right = -10
+			formation_title.text = "%s · %s" % [title, description]
+			formation_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			formation_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			formation_title.add_theme_font_override("font", UISkinScript.body_font())
+			formation_title.add_theme_font_size_override("font_size", 12)
+			formation_title.add_theme_color_override("font_color", UISkinScript.TEXT)
+			formation_title.add_theme_color_override("font_shadow_color", Color.BLACK)
+			formation_title.add_theme_constant_override("shadow_offset_x", 1)
+			formation_title.add_theme_constant_override("shadow_offset_y", 1)
+			formation_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			button.add_child(formation_title)
+			button.add_theme_color_override("font_color", Color.TRANSPARENT)
+			button.add_theme_color_override("font_hover_color", Color.TRANSPARENT)
+			button.add_theme_color_override("font_pressed_color", Color.TRANSPARENT)
+			button.add_theme_color_override("font_focus_color", Color.TRANSPARENT)
+			button.add_theme_color_override("font_disabled_color", Color.TRANSPARENT)
 	row.add_child(button)
 	return row
+
+
+func _formation_art_texture(formation: Dictionary, enemy_side: bool) -> Texture2D:
+	if enemy_side:
+		return EnemyArtScript.texture_for(formation)
+	var card_art_path := CardArtScript.path_for(formation)
+	if card_art_path.is_empty() or not ResourceLoader.exists(card_art_path):
+		return null
+	return load(card_art_path) as Texture2D
 
 
 func _make_battle_slots_row(caption: String, zone: String, slots: Array) -> HBoxContainer:
@@ -2691,10 +3831,48 @@ func _make_battle_slot_button(zone: String, index: int, unit: Variant) -> Button
 		text = "%s\n%d攻 / %d血%s" % [unit["name"], int(unit["attack"]), int(unit["health"]), state_text]
 		color = Color("#6B473A") if zone.begins_with("enemy") else Color("#355A70")
 	var button := _make_drag_button(text, color)
-	button.custom_minimum_size = Vector2(0, 44)
+	var player_zone := ["player_front", "player_rear"].has(zone)
+	button.custom_minimum_size = Vector2(0, 58)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.add_theme_font_size_override("font_size", 13)
 	button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var slot_accent := UISkinScript.EMBER if zone.begins_with("enemy") else UISkinScript.STORM
+	UISkinScript.apply_battle_slot(button, slot_accent, unit != null)
+	var has_unit_face := false
+	if unit != null:
+		var source := {}
+		var art_texture: Texture2D = null
+		if player_zone:
+			var card_id := str(unit.get("card_id", ""))
+			source = _get_player_card_data(card_id) if not card_id.is_empty() else {}
+			var card_art_path := CardArtScript.path_for(source)
+			if not card_art_path.is_empty() and ResourceLoader.exists(card_art_path):
+				art_texture = load(card_art_path) as Texture2D
+		else:
+			source = repository.get_item("enemies", str(unit.get("id", "")))
+			if str(source.get("record_type", "")) == "unit":
+				art_texture = EnemyArtScript.texture_for(source)
+		if not source.is_empty() and art_texture != null:
+			var face := BattleUnitFaceScript.new()
+			face.configure(unit, source, art_texture, zone, index, slot_accent)
+			face.set_anchors_preset(Control.PRESET_FULL_RECT)
+			face.offset_left = 3
+			face.offset_top = 3
+			face.offset_right = -3
+			face.offset_bottom = -3
+			button.add_child(face)
+			has_unit_face = true
+	if has_unit_face:
+		button.add_theme_color_override("font_color", Color.TRANSPARENT)
+		button.add_theme_color_override("font_hover_color", Color.TRANSPARENT)
+		button.add_theme_color_override("font_pressed_color", Color.TRANSPARENT)
+		button.add_theme_color_override("font_focus_color", Color.TRANSPARENT)
+		button.add_theme_color_override("font_hover_pressed_color", Color.TRANSPARENT)
+		button.add_theme_color_override("font_disabled_color", Color.TRANSPARENT)
+	elif unit != null:
+		button.icon = UISkinScript.icon_texture("attack")
+		button.expand_icon = true
+		button.add_theme_constant_override("icon_max_width", 15)
 	_prepare_battle_drop_target(button, "%s:%d" % [zone, index])
 	_attach_battle_detail(button, _unit_slot_detail(zone, index, unit))
 	if unit != null and ["player_front", "player_rear"].has(zone):
@@ -2740,8 +3918,14 @@ func _make_hand_card_button(hand_index: int) -> Button:
 		card["description"],
 		action_hint,
 	], rarity_color.darkened(0.42))
-	button.custom_minimum_size = Vector2(164, 100)
+	button.custom_minimum_size = Vector2(124, 176)
+	button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	button.size_flags_vertical = Control.SIZE_SHRINK_END
 	button.add_theme_font_size_override("font_size", 12)
+	button.add_theme_color_override("font_color", Color.TRANSPARENT)
+	button.add_theme_color_override("font_hover_color", Color.TRANSPARENT)
+	button.add_theme_color_override("font_pressed_color", Color.TRANSPARENT)
+	button.add_theme_color_override("font_disabled_color", Color.TRANSPARENT)
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -2750,6 +3934,13 @@ func _make_hand_card_button(hand_index: int) -> Button:
 		type_name,
 		card["description"],
 	]
+	var card_face := _make_hand_card_face(card, cost, prefix)
+	card_face.set_anchors_preset(Control.PRESET_FULL_RECT)
+	card_face.offset_left = 3
+	card_face.offset_top = 3
+	card_face.offset_right = -3
+	card_face.offset_bottom = -3
+	button.add_child(card_face)
 	_attach_battle_detail(button, _card_detail(card, cost))
 	button.disabled = battle.pending_choice != "" and battle.pending_choice != "discard"
 	if battle.pending_choice == "":
@@ -2762,6 +3953,134 @@ func _make_hand_card_button(hand_index: int) -> Button:
 			}, "拖拽出牌\n%d令 · %s" % [cost, card["name"]], rarity_color)
 	button.pressed.connect(_on_hand_card_pressed.bind(hand_index))
 	return button
+
+
+func _make_hand_card_face(card: Dictionary, cost: int, prefix: String = "") -> PanelContainer:
+	var rarity := str(card.get("rarity", "common"))
+	var rarity_color: Color = QUALITY_COLORS.get(rarity, UISkinScript.BRONZE)
+	var panel := PanelContainer.new()
+	panel.name = "CardFace_%s" % str(card.get("id", "unknown"))
+	var card_style := UISkinScript.panel_style(
+		UISkinScript.BLACK_LACQUER,
+		rarity_color.lightened(0.12),
+		3,
+		Vector2(3, 3),
+		2
+	)
+	card_style.shadow_color = Color(rarity_color, 0.32)
+	card_style.shadow_size = 8
+	card_style.shadow_offset = Vector2(0, 4)
+	panel.add_theme_stylebox_override("panel", card_style)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 2)
+	panel.add_child(box)
+
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 4)
+	box.add_child(top)
+	var cost_badge := PanelContainer.new()
+	cost_badge.name = "CardCostSeal_%s" % str(card.get("id", "unknown"))
+	cost_badge.custom_minimum_size = Vector2(28, 28)
+	var cost_style := UISkinScript.panel_style(
+		Color("#263F50"),
+		UISkinScript.BRONZE_BRIGHT,
+		2,
+		Vector2(2, 1),
+		14
+	)
+	cost_style.shadow_color = Color(UISkinScript.STORM, 0.46)
+	cost_style.shadow_size = 5
+	cost_badge.add_theme_stylebox_override("panel", cost_style)
+	top.add_child(cost_badge)
+	var cost_label := Label.new()
+	cost_label.text = "%d\n令" % cost
+	cost_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cost_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	cost_label.add_theme_font_override("font", UISkinScript.body_font())
+	cost_label.add_theme_font_size_override("font_size", 9)
+	cost_label.add_theme_color_override("font_color", UISkinScript.TEXT)
+	cost_badge.add_child(cost_label)
+	var title := Label.new()
+	title.text = "%s%s" % [prefix.replace("\n", ""), str(card.get("name", "未知牌"))]
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	title.add_theme_font_override("font", UISkinScript.heading_font())
+	title.add_theme_font_size_override("font_size", 14)
+	title.add_theme_color_override("font_color", UISkinScript.TEXT)
+	top.add_child(title)
+
+	var art := PanelContainer.new()
+	art.name = "CardArtWindow_%s" % str(card.get("id", "unknown"))
+	art.custom_minimum_size = Vector2(0, 70)
+	art.add_theme_stylebox_override("panel", UISkinScript.panel_style(
+		_card_art_color(card),
+		rarity_color.darkened(0.08),
+		2,
+		Vector2(2, 1),
+		1
+	))
+	box.add_child(art)
+	_populate_card_art_window(art, card, 38, Color(rarity_color.lightened(0.44), 0.82))
+
+	var type_bar := PanelContainer.new()
+	type_bar.add_theme_stylebox_override("panel", UISkinScript.panel_style(
+		Color(0.10, 0.11, 0.12, 0.94),
+		Color(rarity_color, 0.54),
+		0,
+		Vector2(3, 1),
+		0
+	))
+	box.add_child(type_bar)
+	var type_label := Label.new()
+	type_label.text = _card_face_type_line(card)
+	type_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	type_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	type_label.add_theme_font_override("font", UISkinScript.body_font())
+	type_label.add_theme_font_size_override("font_size", 8)
+	type_label.add_theme_color_override("font_color", UISkinScript.TEXT)
+	type_bar.add_child(type_label)
+
+	var rules_box := PanelContainer.new()
+	rules_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rules_box.add_theme_stylebox_override("panel", UISkinScript.panel_style(
+		Color("#D8CDB7"),
+		Color(rarity_color, 0.46),
+		0,
+		Vector2(4, 2),
+		0
+	))
+	box.add_child(rules_box)
+	var rules := Label.new()
+	rules.text = "效果｜%s" % _truncate_card_rules(str(card.get("description", "")), 44)
+	rules.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	rules.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	rules.max_lines_visible = 3
+	rules.add_theme_font_override("font", UISkinScript.body_font())
+	rules.add_theme_font_size_override("font_size", 8)
+	rules.add_theme_color_override("font_color", UISkinScript.INK)
+	rules_box.add_child(rules)
+
+	var stats := HBoxContainer.new()
+	stats.add_theme_constant_override("separation", 4)
+	box.add_child(stats)
+	if ["corps", "soul"].has(str(card.get("type", ""))):
+		stats.add_child(_make_card_face_stat("攻击", int(card.get("attack", 0)), true, rarity_color))
+		var spacer := Control.new()
+		spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		stats.add_child(spacer)
+		stats.add_child(_make_card_face_stat("生命", int(card.get("health", 0)), true, rarity_color))
+	else:
+		var strategy := Label.new()
+		strategy.text = "谋略"
+		strategy.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		strategy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		strategy.add_theme_font_size_override("font_size", 9)
+		strategy.add_theme_color_override("font_color", UISkinScript.MUTED)
+		stats.add_child(strategy)
+	_set_mouse_filter_recursive(panel, Control.MOUSE_FILTER_IGNORE)
+	return panel
 
 
 func _make_foresight_card_preview(card: Dictionary, cost: int) -> Control:
@@ -2790,11 +4109,335 @@ func _make_foresight_card_preview(card: Dictionary, cost: int) -> Control:
 	preview.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	preview.add_theme_font_size_override("font_size", 13)
 	preview.tooltip_text = "悬停右侧显示完整说明；右键固定说明。\n%s" % hint
+	preview.add_theme_color_override("font_color", Color.TRANSPARENT)
+	preview.add_theme_color_override("font_hover_color", Color.TRANSPARENT)
+	preview.add_theme_color_override("font_pressed_color", Color.TRANSPARENT)
+	var card_face := _make_placeholder_card_face(card, cost, Vector2(0, 142), true, hint)
+	card_face.set_anchors_preset(Control.PRESET_FULL_RECT)
+	card_face.offset_left = 8
+	card_face.offset_top = 8
+	card_face.offset_right = -8
+	card_face.offset_bottom = -8
+	preview.add_child(card_face)
 	var detail := _card_detail(card, cost)
 	detail["subtitle"] = "预见详情"
 	detail["body"] = "%s\n\n%s" % [description, hint]
 	_attach_battle_detail(preview, detail)
 	return preview
+
+
+func _make_placeholder_card_face(
+	card: Dictionary,
+	cost: int,
+	minimum_size: Vector2,
+	compact: bool,
+	hint: String = "",
+	prefix: String = ""
+) -> PanelContainer:
+	var card_type := str(card.get("type", ""))
+	var rarity := str(card.get("rarity", "common"))
+	var rarity_color: Color = QUALITY_COLORS.get(rarity, COLOR_GOLD)
+	var panel := PanelContainer.new()
+	panel.name = "CardFace_%s" % str(card.get("id", "unknown"))
+	panel.custom_minimum_size = minimum_size
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_set_mouse_filter_recursive(panel, Control.MOUSE_FILTER_IGNORE)
+
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("#131519")
+	style.border_color = rarity_color.darkened(0.18)
+	style.set_border_width_all(2 if compact else 3)
+	style.set_corner_radius_all(4 if compact else 6)
+	style.content_margin_left = 2 if compact else 10
+	style.content_margin_top = 2 if compact else 10
+	style.content_margin_right = 2 if compact else 10
+	style.content_margin_bottom = 2 if compact else 10
+	style.shadow_color = Color(0, 0, 0, 0.42)
+	style.shadow_size = 4 if compact else 7
+	style.shadow_offset = Vector2(0, 2 if compact else 3)
+	panel.add_theme_stylebox_override("panel", style)
+
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 1 if compact else 6)
+	panel.add_child(box)
+
+	var top_row := HBoxContainer.new()
+	top_row.add_theme_constant_override("separation", 5 if compact else 8)
+	box.add_child(top_row)
+
+	var cost_badge := PanelContainer.new()
+	cost_badge.custom_minimum_size = Vector2(25, 25) if compact else Vector2(44, 44)
+	var cost_style := StyleBoxFlat.new()
+	cost_style.bg_color = Color("#28465A")
+	cost_style.border_color = COLOR_GOLD.darkened(0.1)
+	cost_style.set_border_width_all(2)
+	cost_style.set_corner_radius_all(4)
+	cost_badge.add_theme_stylebox_override("panel", cost_style)
+	top_row.add_child(cost_badge)
+
+	var cost_label := Label.new()
+	cost_label.text = "%d\n令" % cost
+	cost_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cost_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	cost_label.add_theme_font_size_override("font_size", 9 if compact else 13)
+	cost_label.add_theme_color_override("font_color", Color("#FFF7DF"))
+	cost_badge.add_child(cost_label)
+
+	var title_box := PanelContainer.new()
+	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var title_style := StyleBoxFlat.new()
+	title_style.bg_color = rarity_color.darkened(0.58)
+	title_style.border_color = rarity_color.darkened(0.08)
+	title_style.set_border_width_all(1)
+	title_style.set_corner_radius_all(3)
+	title_style.content_margin_left = 6
+	title_style.content_margin_top = 3
+	title_style.content_margin_right = 6
+	title_style.content_margin_bottom = 3
+	title_box.add_theme_stylebox_override("panel", title_style)
+	top_row.add_child(title_box)
+
+	var title_label := Label.new()
+	title_label.text = "%s%s" % [prefix, str(card.get("name", "未知牌"))]
+	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	title_label.add_theme_font_size_override("font_size", 12 if compact else 21)
+	title_label.add_theme_color_override("font_color", Color("#FFF7DF"))
+	title_box.add_child(title_label)
+
+	var art_box := PanelContainer.new()
+	art_box.custom_minimum_size = Vector2(64, 48) if compact else Vector2(0, 116)
+	var art_style := StyleBoxFlat.new()
+	art_style.bg_color = _card_art_color(card)
+	art_style.border_color = COLOR_BRASS_DARK
+	art_style.set_border_width_all(1 if compact else 2)
+	art_style.set_corner_radius_all(2 if compact else 4)
+	art_style.border_blend = true
+	art_box.add_theme_stylebox_override("panel", art_style)
+	var card_detail_host: VBoxContainer = box
+	if compact:
+		var body_row := HBoxContainer.new()
+		body_row.add_theme_constant_override("separation", 4)
+		box.add_child(body_row)
+		body_row.add_child(art_box)
+		card_detail_host = VBoxContainer.new()
+		card_detail_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card_detail_host.add_theme_constant_override("separation", 2)
+		body_row.add_child(card_detail_host)
+	else:
+		box.add_child(art_box)
+
+	_populate_card_art_window(art_box, card, 17 if compact else 38, Color("#D7C49A"))
+
+	var type_pill := PanelContainer.new()
+	var pill_style := StyleBoxFlat.new()
+	pill_style.bg_color = Color("#272A2F")
+	pill_style.border_color = COLOR_BRASS_DARK.darkened(0.2)
+	pill_style.set_border_width_all(1)
+	pill_style.set_corner_radius_all(2)
+	pill_style.content_margin_left = 5
+	pill_style.content_margin_top = 1 if compact else 2
+	pill_style.content_margin_right = 5
+	pill_style.content_margin_bottom = 1 if compact else 2
+	type_pill.add_theme_stylebox_override("panel", pill_style)
+	card_detail_host.add_child(type_pill)
+
+	var type_label := Label.new()
+	type_label.text = _card_face_type_line(card)
+	type_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	type_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	type_label.add_theme_font_size_override("font_size", 9 if compact else 14)
+	type_label.add_theme_color_override("font_color", Color("#FFF7DF"))
+	type_pill.add_child(type_label)
+
+	var rules_box := PanelContainer.new()
+	rules_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var rules_style := StyleBoxFlat.new()
+	rules_style.bg_color = COLOR_PARCHMENT
+	rules_style.border_color = COLOR_BRASS_DARK
+	rules_style.set_border_width_all(1)
+	rules_style.set_corner_radius_all(2)
+	rules_style.content_margin_left = 5
+	rules_style.content_margin_top = 1 if compact else 3
+	rules_style.content_margin_right = 5
+	rules_style.content_margin_bottom = 1 if compact else 3
+	rules_box.add_theme_stylebox_override("panel", rules_style)
+	card_detail_host.add_child(rules_box)
+
+	var rules := Label.new()
+	var rules_text := _card_rules_text(card, compact)
+	rules.text = "效果｜%s" % rules_text
+	if not hint.is_empty() and not compact:
+		rules.text = "%s\n%s" % [rules.text, hint]
+	rules.autowrap_mode = TextServer.AUTOWRAP_OFF if compact else TextServer.AUTOWRAP_WORD_SMART
+	rules.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	rules.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rules.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	rules.add_theme_font_size_override("font_size", 9 if compact else 14)
+	rules.add_theme_color_override("font_color", COLOR_INK)
+	rules_box.add_child(rules)
+
+	var stats_row := HBoxContainer.new()
+	stats_row.add_theme_constant_override("separation", 8)
+	box.add_child(stats_row)
+	if ["corps", "soul"].has(card_type):
+		stats_row.add_child(_make_card_face_stat("攻击", int(card.get("attack", 0)), compact, rarity_color))
+		var stat_spacer := Control.new()
+		stat_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		stats_row.add_child(stat_spacer)
+		stats_row.add_child(_make_card_face_stat("生命", int(card.get("health", 0)), compact, rarity_color))
+	else:
+		var no_stats := Label.new()
+		no_stats.text = "谋略"
+		no_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		no_stats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		no_stats.add_theme_font_size_override("font_size", 10 if compact else 13)
+		no_stats.add_theme_color_override("font_color", COLOR_MUTED)
+		stats_row.add_child(no_stats)
+
+	_set_mouse_filter_recursive(panel, Control.MOUSE_FILTER_IGNORE)
+	return panel
+
+
+func _card_art_mark(card: Dictionary) -> String:
+	match str(card.get("type", "")):
+		"corps":
+			return "军"
+		"soul":
+			return "魂"
+		"tactic":
+			return "策"
+		"formation":
+			return "阵"
+		"leader":
+			return "令"
+		"status":
+			return "势"
+		_:
+			return "命"
+
+
+func _populate_card_art_window(
+	host: Container,
+	card: Dictionary,
+	fallback_font_size: int,
+	fallback_color: Color
+) -> void:
+	var texture := CardArtScript.make_texture_rect(card)
+	if texture != null:
+		host.add_child(texture)
+		return
+	var mark := Label.new()
+	mark.text = _card_art_mark(card)
+	mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mark.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	mark.add_theme_font_override("font", UISkinScript.heading_font())
+	mark.add_theme_font_size_override("font_size", fallback_font_size)
+	mark.add_theme_color_override("font_color", fallback_color)
+	mark.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.72))
+	mark.add_theme_constant_override("shadow_offset_x", 1)
+	mark.add_theme_constant_override("shadow_offset_y", 2)
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	host.add_child(mark)
+
+
+func _make_embedded_card_art(
+	card: Dictionary,
+	minimum_size: Vector2,
+	accent_color: Color
+) -> PanelContainer:
+	var art_box := PanelContainer.new()
+	art_box.name = "CardArtWindow_%s" % str(card.get("id", "unknown"))
+	art_box.custom_minimum_size = minimum_size
+	art_box.add_theme_stylebox_override("panel", UISkinScript.panel_style(
+		_card_art_color(card),
+		accent_color.darkened(0.08),
+		2,
+		Vector2(2, 2),
+		2
+	))
+	_populate_card_art_window(art_box, card, 36, accent_color.lightened(0.22))
+	return art_box
+
+
+func _card_art_color(card: Dictionary) -> Color:
+	match str(card.get("faction", "neutral")):
+		"wei":
+			return Color("#263845")
+		"shu":
+			return Color("#49302D")
+		"wu":
+			return Color("#2D413A")
+		"qun":
+			return Color("#41372D")
+		_:
+			return Color("#30343A")
+
+
+func _card_rules_text(card: Dictionary, compact: bool) -> String:
+	var description := str(card.get("description", ""))
+	if compact:
+		return _truncate_card_rules(description, 30)
+	return description
+
+
+func _truncate_card_rules(description: String, max_length: int) -> String:
+	if description.length() <= max_length:
+		return description
+	return "%s..." % description.substr(0, max_length)
+
+
+func _make_card_face_stat(caption: String, value: int, compact: bool, color: Color) -> PanelContainer:
+	var stat := PanelContainer.new()
+	stat.custom_minimum_size = Vector2(42, 18) if compact else Vector2(76, 40)
+	var style := StyleBoxFlat.new()
+	style.bg_color = color.darkened(0.55)
+	style.border_color = color.darkened(0.08)
+	style.set_border_width_all(1 if compact else 2)
+	style.set_corner_radius_all(3 if compact else 4)
+	style.content_margin_left = 5
+	style.content_margin_top = 2
+	style.content_margin_right = 5
+	style.content_margin_bottom = 2
+	stat.add_theme_stylebox_override("panel", style)
+
+	var label := Label.new()
+	label.text = "%d %s" % [value, caption]
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 9 if compact else 15)
+	label.add_theme_color_override("font_color", Color("#FFF7DF"))
+	stat.add_child(label)
+	return stat
+
+
+func _card_face_type_line(card: Dictionary) -> String:
+	var rarity := str(card.get("rarity", "common"))
+	var parts := [
+		str(QUALITY_NAMES.get(rarity, rarity)),
+		_card_type_name(str(card.get("type", ""))),
+	]
+	for keyword_value in _keyword_keys_for_text(str(card.get("description", "")), card.get("keywords", [])):
+		var keyword_name := _keyword_display_name(str(keyword_value))
+		if not keyword_name.is_empty() and not parts.has(keyword_name):
+			parts.append(keyword_name)
+	return " · ".join(parts)
+
+
+func _keyword_display_name(keyword_key: String) -> String:
+	var explanation := str(KEYWORD_HELP.get(keyword_key, ""))
+	var separator := explanation.find("：")
+	if separator > 0:
+		return explanation.substr(0, separator)
+	return keyword_key
+
+
+func _set_mouse_filter_recursive(node: Node, mouse_filter: MouseFilter) -> void:
+	if node is Control:
+		(node as Control).mouse_filter = mouse_filter
+	for child in node.get_children():
+		_set_mouse_filter_recursive(child, mouse_filter)
 
 
 func _attach_battle_detail(control: Control, detail: Dictionary) -> void:
@@ -2842,13 +4485,31 @@ func _render_battle_detail_panel() -> void:
 	detail_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	battle_detail_host.add_child(detail_scroll)
 
-	var panel := _make_panel(Color("#17212B"))
+	var panel := PanelContainer.new()
+	panel.name = "BattleDetailFrame"
+	var detail_style := StyleBoxFlat.new()
+	detail_style.bg_color = Color.TRANSPARENT
+	detail_style.content_margin_left = 8
+	detail_style.content_margin_top = 6
+	detail_style.content_margin_right = 8
+	detail_style.content_margin_bottom = 6
+	panel.add_theme_stylebox_override("panel", detail_style)
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	detail_scroll.add_child(panel)
 
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
 	panel.add_child(box)
+
+	if detail.has("card"):
+		var preview_card: Dictionary = detail.get("card", {})
+		if not preview_card.is_empty():
+			box.add_child(_make_placeholder_card_face(
+				preview_card,
+				int(detail.get("card_cost", preview_card.get("cost", 0))),
+				Vector2(0, 330),
+				false
+			))
 
 	var title := Label.new()
 	title.text = str(detail.get("title", "战斗说明"))
@@ -2858,7 +4519,7 @@ func _render_battle_detail_panel() -> void:
 	box.add_child(title)
 
 	var subtitle := Label.new()
-	subtitle.text = str(detail.get("subtitle", "悬停手牌、单位、阵法、战势或敌方意图查看详情。右键对象可固定说明。"))
+	subtitle.text = str(detail.get("subtitle", "悬停或右键查看卡牌、单位与战势。"))
 	subtitle.add_theme_font_size_override("font_size", 13)
 	subtitle.add_theme_color_override("font_color", COLOR_MUTED)
 	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -2876,7 +4537,7 @@ func _render_battle_detail_panel() -> void:
 		stat_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		box.add_child(stat_label)
 
-	var body_text := str(detail.get("body", "战斗中最重要的是判断敌方下回合动作、场上单位是否可攻击，以及战势是否会让双方滚雪球。"))
+	var body_text := str(detail.get("body", "先读敌方行动，再决定站位与出牌。"))
 	var body := Label.new()
 	body.text = body_text
 	body.add_theme_font_size_override("font_size", 14)
@@ -2952,6 +4613,8 @@ func _card_detail(card: Dictionary, cost: int) -> Dictionary:
 		"stats": stats,
 		"body": str(card.get("description", "")),
 		"keywords": _keyword_keys_for_text(str(card.get("description", "")), card.get("keywords", [])),
+		"card": card.duplicate(true),
+		"card_cost": cost,
 	}
 
 
@@ -3124,16 +4787,17 @@ func _unique_strings(values: Array) -> Array:
 
 
 func _make_battle_action_panel() -> PanelContainer:
-	var panel := _make_panel(Color("#1A242E"))
+	var panel := PanelContainer.new()
+	panel.name = "BattleActionFrame"
+	panel.add_theme_stylebox_override("panel", UISkinScript.rail_style(
+		Color(0.035, 0.045, 0.052, 0.96),
+		UISkinScript.BRONZE,
+		3,
+		Vector2(9, 7)
+	))
 	var action_box := VBoxContainer.new()
 	action_box.add_theme_constant_override("separation", 4)
 	panel.add_child(action_box)
-
-	var title := Label.new()
-	title.text = "行动"
-	title.add_theme_font_size_override("font_size", 14)
-	title.add_theme_color_override("font_color", COLOR_GOLD)
-	action_box.add_child(title)
 
 	action_box.add_child(_make_leader_action_panel())
 	for rear_index in range(battle.player_rear.size()):
@@ -3143,13 +4807,12 @@ func _make_battle_action_panel() -> PanelContainer:
 			guo_jia_button.add_theme_font_size_override("font_size", 12)
 			guo_jia_button.pressed.connect(_use_guo_jia_active.bind(rear_index))
 			action_box.add_child(guo_jia_button)
-
-	var end_turn := _make_button("结束回合", Color("#74552D"))
-	end_turn.custom_minimum_size = Vector2(0, 34)
-	end_turn.add_theme_font_size_override("font_size", 13)
-	end_turn.disabled = not battle.pending_choice.is_empty()
-	end_turn.pressed.connect(_end_battle_turn)
-	action_box.add_child(end_turn)
+		if battle.can_use_zhuge_ba_zhen(rear_index):
+			var zhuge_button := _make_button("诸葛亮：八阵图", Color("#4E6575"))
+			zhuge_button.custom_minimum_size = Vector2(0, 30)
+			zhuge_button.add_theme_font_size_override("font_size", 12)
+			zhuge_button.pressed.connect(_use_zhuge_ba_zhen.bind(rear_index))
+			action_box.add_child(zhuge_button)
 
 	if battle.can_retreat():
 		var retreat_button := _make_button("的卢：撤退", Color("#4E6575"))
@@ -3165,13 +4828,32 @@ func _make_battle_action_panel() -> PanelContainer:
 
 func _make_leader_action_panel() -> VBoxContainer:
 	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	var leader := repository.get_item("leaders", battle.leader_id)
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 8)
+	box.add_child(header)
+	header.add_child(_make_leader_portrait(
+		leader,
+		"BattleLeaderPortrait_%s" % battle.leader_id,
+		Vector2(58, 58)
+	))
+	var header_text := VBoxContainer.new()
+	header_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(header_text)
+	var leader_name := Label.new()
+	leader_name.text = "%s · %s" % [leader.get("name", "领袖"), leader.get("beast", "")]
+	leader_name.add_theme_font_override("font", UISkinScript.heading_font())
+	leader_name.add_theme_font_size_override("font_size", 17)
+	leader_name.add_theme_color_override("font_color", Color(str(leader.get("color", "#D8AA4A"))).lightened(0.2))
+	header_text.add_child(leader_name)
 	var title := Label.new()
 	title.text = "领袖技能"
 	title.add_theme_font_size_override("font_size", 13)
 	title.add_theme_color_override("font_color", COLOR_MUTED)
-	box.add_child(title)
+	header_text.add_child(title)
 	var passive_button := _make_button(_leader_passive_short_text(), Color("#405062"))
-	passive_button.custom_minimum_size = Vector2(0, 52)
+	passive_button.custom_minimum_size = Vector2(0, 44)
 	passive_button.add_theme_font_size_override("font_size", 11)
 	passive_button.tooltip_text = "悬停右侧显示领袖被动说明。"
 	passive_button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -3438,6 +5120,11 @@ func _use_cao_active(option: String) -> void:
 
 func _use_guo_jia_active(rear_index: int) -> void:
 	battle.use_guo_jia_active(rear_index)
+	_after_battle_action()
+
+
+func _use_zhuge_ba_zhen(rear_index: int) -> void:
+	battle.use_zhuge_ba_zhen(rear_index)
 	_after_battle_action()
 
 
@@ -3733,23 +5420,18 @@ func _make_boss_reward_page(title_text: String, hint_text: String) -> VBoxContai
 	page.add_theme_constant_override("separation", 14)
 	content_host.add_child(page)
 	var boss := repository.get_item("bosses", str(run_state.pending_boss_reward.get("boss_id", "")))
-	var heading := Label.new()
-	heading.text = title_text
-	heading.add_theme_font_size_override("font_size", 28)
-	heading.add_theme_color_override("font_color", COLOR_TEXT)
-	page.add_child(heading)
-	var hint := Label.new()
-	hint.text = "%s\n来源：%s" % [hint_text, boss.get("name", "Boss")]
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.add_theme_font_size_override("font_size", 15)
-	hint.add_theme_color_override("font_color", COLOR_MUTED)
-	page.add_child(hint)
+	page.add_child(_make_outgame_page_header(
+		title_text,
+		"%s · 来源：%s" % [hint_text, boss.get("name", "Boss")],
+		QUALITY_COLORS["legendary"],
+		"赏"
+	))
 	return page
 
 
 func _make_boss_soul_reward_panel(soul: Dictionary) -> PanelContainer:
-	var panel := _make_accent_panel(COLOR_SURFACE, QUALITY_COLORS["legendary"])
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var panel := _make_choice_panel(QUALITY_COLORS["legendary"])
+	panel.name = "ChoiceFrame_BossSoul_%s" % str(soul.get("id", "unknown"))
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
 	panel.add_child(box)
@@ -3767,6 +5449,18 @@ func _make_boss_soul_reward_panel(soul: Dictionary) -> PanelContainer:
 	type_label.add_theme_font_size_override("font_size", 15)
 	type_label.add_theme_color_override("font_color", COLOR_GOLD)
 	box.add_child(type_label)
+	var art_box := PanelContainer.new()
+	art_box.name = "CardArtWindow_%s" % str(soul.get("id", "unknown"))
+	art_box.custom_minimum_size = Vector2(0, 180)
+	art_box.add_theme_stylebox_override("panel", UISkinScript.panel_style(
+		_card_art_color(soul),
+		QUALITY_COLORS["legendary"].darkened(0.08),
+		2,
+		Vector2(2, 2),
+		2
+	))
+	_populate_card_art_window(art_box, soul, 42, QUALITY_COLORS["legendary"])
+	box.add_child(art_box)
 	var description := Label.new()
 	description.text = str(soul.get("description", ""))
 	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -3774,7 +5468,7 @@ func _make_boss_soul_reward_panel(soul: Dictionary) -> PanelContainer:
 	description.add_theme_font_size_override("font_size", 16)
 	description.add_theme_color_override("font_color", COLOR_MUTED)
 	box.add_child(description)
-	var choose_button := _make_button("收入将魂", QUALITY_COLORS["legendary"].darkened(0.35))
+	var choose_button := _make_button("收入将魂", QUALITY_COLORS["legendary"].darkened(0.35), true)
 	choose_button.pressed.connect(_claim_boss_soul_reward.bind(str(soul["id"])))
 	box.add_child(choose_button)
 	return panel
@@ -3783,8 +5477,8 @@ func _make_boss_soul_reward_panel(soul: Dictionary) -> PanelContainer:
 func _make_boss_equipment_reward_panel(equipment: Dictionary) -> PanelContainer:
 	var rarity := str(equipment.get("rarity", "common"))
 	var rarity_color: Color = QUALITY_COLORS.get(rarity, COLOR_MUTED)
-	var panel := _make_accent_panel(COLOR_SURFACE, rarity_color)
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var panel := _make_choice_panel(rarity_color)
+	panel.name = "ChoiceFrame_BossEquipment_%s" % str(equipment.get("id", "unknown"))
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
 	panel.add_child(box)
@@ -3800,15 +5494,15 @@ func _make_boss_equipment_reward_panel(equipment: Dictionary) -> PanelContainer:
 	description.add_theme_font_size_override("font_size", 16)
 	description.add_theme_color_override("font_color", COLOR_MUTED)
 	box.add_child(description)
-	var choose_button := _make_button("获得装备", rarity_color.darkened(0.3))
+	var choose_button := _make_button("获得装备", rarity_color.darkened(0.3), true)
 	choose_button.pressed.connect(_claim_boss_equipment_reward.bind(str(equipment["id"])))
 	box.add_child(choose_button)
 	return panel
 
 
 func _make_boss_policy_reward_panel(policy: Dictionary) -> PanelContainer:
-	var panel := _make_accent_panel(COLOR_SURFACE, Color("#C9B15D"))
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var panel := _make_choice_panel(Color("#C9B15D"))
+	panel.name = "ChoiceFrame_BossPolicy_%s" % str(policy.get("id", "unknown"))
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
 	panel.add_child(box)
@@ -3829,7 +5523,7 @@ func _make_boss_policy_reward_panel(policy: Dictionary) -> PanelContainer:
 	description.add_theme_font_size_override("font_size", 16)
 	description.add_theme_color_override("font_color", COLOR_MUTED)
 	box.add_child(description)
-	var choose_button := _make_button("颁行国策", Color("#8A7432"))
+	var choose_button := _make_button("颁行国策", Color("#8A7432"), true)
 	choose_button.pressed.connect(_claim_boss_policy_reward.bind(str(policy["id"])))
 	box.add_child(choose_button)
 	return panel
@@ -3889,6 +5583,15 @@ func _show_leader_awakening_screen() -> void:
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	row.add_theme_constant_override("separation", 14)
 	page.add_child(row)
+	var portrait_frame := _make_accent_panel(Color("#0A0E12"), Color(str(leader.get("color", "#D8AA4A"))))
+	portrait_frame.custom_minimum_size = Vector2(240, 0)
+	portrait_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	row.add_child(portrait_frame)
+	portrait_frame.add_child(_make_leader_portrait(
+		leader,
+		"AwakeningLeaderPortrait_%s" % leader.get("id", "leader"),
+		Vector2(240, 320)
+	))
 	row.add_child(_make_awakening_panel("god", str(leader.get("god_awakening", "神觉醒"))))
 	row.add_child(_make_awakening_panel("ghost", str(leader.get("ghost_awakening", "鬼觉醒"))))
 	footer_label.text = "领袖觉醒会写入自动存档；第一版先接入觉醒状态与结局标签。"
@@ -3896,8 +5599,8 @@ func _show_leader_awakening_screen() -> void:
 
 func _make_awakening_panel(path: String, awakening_name: String) -> PanelContainer:
 	var is_god := path == "god"
-	var panel := _make_accent_panel(COLOR_SURFACE, Color("#D8C173") if is_god else Color("#B64E64"))
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var panel := _make_choice_panel(Color("#D8C173") if is_god else Color("#B64E64"))
+	panel.name = "ChoiceFrame_Awakening_%s" % path
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 12)
 	panel.add_child(box)
@@ -3913,7 +5616,7 @@ func _make_awakening_panel(path: String, awakening_name: String) -> PanelContain
 	description.add_theme_font_size_override("font_size", 16)
 	description.add_theme_color_override("font_color", COLOR_MUTED)
 	box.add_child(description)
-	var choose_button := _make_button("选择%s" % ("神觉醒" if is_god else "鬼觉醒"), Color("#8A7432") if is_god else Color("#7A3448"))
+	var choose_button := _make_button("选择%s" % ("神觉醒" if is_god else "鬼觉醒"), Color("#8A7432") if is_god else Color("#7A3448"), true)
 	choose_button.pressed.connect(_choose_leader_awakening.bind(path))
 	box.add_child(choose_button)
 	return panel
@@ -3957,11 +5660,25 @@ func _show_ending_screen() -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	content_host.add_child(center)
 	var panel := _make_accent_panel(COLOR_SURFACE, QUALITY_COLORS["destiny"])
-	panel.custom_minimum_size = Vector2(720, 0)
+	panel.custom_minimum_size = Vector2(860, 420)
 	center.add_child(panel)
+	var content := HBoxContainer.new()
+	content.add_theme_constant_override("separation", 18)
+	panel.add_child(content)
+	var leader := repository.get_item("leaders", run_state.leader_id)
+	var portrait_frame := _make_accent_panel(Color("#0A0E12"), Color(str(leader.get("color", "#D8AA4A"))))
+	portrait_frame.custom_minimum_size = Vector2(250, 0)
+	portrait_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	content.add_child(portrait_frame)
+	portrait_frame.add_child(_make_leader_portrait(
+		leader,
+		"EndingLeaderPortrait_%s" % leader.get("id", "leader"),
+		Vector2(250, 340)
+	))
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 14)
-	panel.add_child(box)
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.add_child(box)
 	var ending := _ending_summary()
 	var title := Label.new()
 	title.text = str(ending.get("title", "黄天既破"))
@@ -3980,7 +5697,7 @@ func _show_ending_screen() -> void:
 	detail.add_theme_font_size_override("font_size", 18)
 	detail.add_theme_color_override("font_color", COLOR_MUTED)
 	box.add_child(detail)
-	var finish_button := _make_button("结束本局", QUALITY_COLORS["destiny"].darkened(0.3))
+	var finish_button := _make_button("结束本局", QUALITY_COLORS["destiny"].darkened(0.3), true)
 	finish_button.pressed.connect(_finish_run_from_ending)
 	box.add_child(finish_button)
 	footer_label.text = "第一版击败张角后直接进入结局；最终天道Boss后置。"
@@ -4054,25 +5771,20 @@ func show_card_reward_screen() -> void:
 	page.add_theme_constant_override("separation", 14)
 	content_host.add_child(page)
 
-	var header := HBoxContainer.new()
-	page.add_child(header)
-	var heading := Label.new()
-	heading.text = "择一收归军中"
-	heading.add_theme_font_size_override("font_size", 28)
-	heading.add_theme_color_override("font_color", COLOR_TEXT)
-	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(heading)
-	var deck_count := Label.new()
-	deck_count.text = "当前牌组 %d 张" % run_state.deck_card_ids.size()
-	deck_count.add_theme_font_size_override("font_size", 16)
-	deck_count.add_theme_color_override("font_color", COLOR_GOLD)
-	header.add_child(deck_count)
-
-	var hint := Label.new()
-	hint.text = "领取后立即加入牌组；同一次候选不会出现重复卡牌。"
-	hint.add_theme_font_size_override("font_size", 15)
-	hint.add_theme_color_override("font_color", COLOR_MUTED)
-	page.add_child(hint)
+	var deck_seal := _make_resource_seal(
+		"RewardDeckSeal",
+		"deck",
+		str(run_state.deck_card_ids.size()),
+		"当前牌组",
+		UISkinScript.STORM
+	)
+	page.add_child(_make_outgame_page_header(
+		"择一收归军中",
+		"领取后立即加入牌组；同一次候选不会出现重复卡牌。",
+		UISkinScript.BRONZE,
+		"赏",
+		deck_seal
+	))
 
 	var card_row := HBoxContainer.new()
 	card_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -4093,43 +5805,36 @@ func show_card_reward_screen() -> void:
 func _make_card_reward_panel(card: Dictionary) -> PanelContainer:
 	var rarity := str(card.get("rarity", "common"))
 	var rarity_color: Color = QUALITY_COLORS.get(rarity, COLOR_MUTED)
-	var panel := _make_accent_panel(COLOR_SURFACE, rarity_color)
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var panel := _make_choice_panel(rarity_color, Vector2(8, 7))
+	panel.name = "ChoiceFrame_CardReward_%s" % str(card.get("id", "unknown"))
 	panel.custom_minimum_size = Vector2(250, 0)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 9)
+	box.add_theme_constant_override("separation", 8)
 	panel.add_child(box)
+	var card_face := _make_placeholder_card_face(
+		card,
+		int(card.get("cost", 0)),
+		Vector2(220, 330),
+		false
+	)
+	card_face.name = "RewardCardFace_%s" % str(card.get("id", "unknown"))
+	card_face.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	card_face.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(card_face)
+	var effect := Label.new()
+	effect.text = "效果  /  %s" % str(card.get("description", "无。"))
+	effect.custom_minimum_size = Vector2(220, 30)
+	effect.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	effect.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	effect.max_lines_visible = 2
+	effect.add_theme_font_size_override("font_size", 11)
+	effect.add_theme_color_override("font_color", UISkinScript.TEXT)
+	box.add_child(effect)
 
-	var rarity_label := Label.new()
-	rarity_label.text = str(QUALITY_NAMES.get(rarity, rarity))
-	rarity_label.add_theme_font_size_override("font_size", 14)
-	rarity_label.add_theme_color_override("font_color", rarity_color)
-	box.add_child(rarity_label)
-
-	var title := Label.new()
-	title.text = "%d令 · %s" % [int(card.get("cost", 0)), str(card.get("name", ""))]
-	title.add_theme_font_size_override("font_size", 23)
-	title.add_theme_color_override("font_color", COLOR_TEXT)
-	box.add_child(title)
-
-	var type_text := _card_type_name(str(card.get("type", "")))
-	if str(card.get("type", "")) == "corps":
-		type_text += " · %d/%d" % [int(card.get("attack", 0)), int(card.get("health", 0))]
-	var type_label := Label.new()
-	type_label.text = type_text
-	type_label.add_theme_font_size_override("font_size", 15)
-	type_label.add_theme_color_override("font_color", COLOR_GOLD)
-	box.add_child(type_label)
-
-	var description := Label.new()
-	description.text = str(card.get("description", ""))
-	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	description.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	description.add_theme_font_size_override("font_size", 16)
-	description.add_theme_color_override("font_color", COLOR_MUTED)
-	box.add_child(description)
-
-	var choose_button := _make_button("收入牌组", rarity_color.darkened(0.3))
+	var choose_button := _make_button("收入牌组", rarity_color.darkened(0.3), true)
+	choose_button.custom_minimum_size = Vector2(220, 44)
+	choose_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	choose_button.pressed.connect(_claim_card_reward.bind(str(card["id"])))
 	box.add_child(choose_button)
 	return panel
@@ -4170,16 +5875,12 @@ func show_equipment_reward_screen() -> void:
 	var page := VBoxContainer.new()
 	page.add_theme_constant_override("separation", 14)
 	content_host.add_child(page)
-	var heading := Label.new()
-	heading.text = "择一为军中重器"
-	heading.add_theme_font_size_override("font_size", 28)
-	heading.add_theme_color_override("font_color", COLOR_TEXT)
-	page.add_child(heading)
-	var hint := Label.new()
-	hint.text = "装备获得后自动生效，同名装备不会重复出现。"
-	hint.add_theme_font_size_override("font_size", 15)
-	hint.add_theme_color_override("font_color", COLOR_MUTED)
-	page.add_child(hint)
+	page.add_child(_make_outgame_page_header(
+		"择一为军中重器",
+		"装备获得后自动生效，同名装备不会重复出现。",
+		UISkinScript.BRONZE,
+		"器"
+	))
 
 	var row := HBoxContainer.new()
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -4194,8 +5895,17 @@ func show_equipment_reward_screen() -> void:
 func _make_equipment_reward_panel(equipment: Dictionary) -> PanelContainer:
 	var rarity := str(equipment.get("rarity", "common"))
 	var rarity_color: Color = QUALITY_COLORS.get(rarity, COLOR_MUTED)
-	var panel := _make_accent_panel(COLOR_SURFACE, rarity_color)
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var panel := _make_choice_panel(rarity_color, Vector2(18, 15))
+	panel.name = "ChoiceFrame_EquipmentReward_%s" % str(equipment.get("id", "unknown"))
+	var equipment_mark := Label.new()
+	equipment_mark.text = "器"
+	equipment_mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	equipment_mark.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	equipment_mark.add_theme_font_override("font", UISkinScript.heading_font())
+	equipment_mark.add_theme_font_size_override("font_size", 96)
+	equipment_mark.add_theme_color_override("font_color", Color(rarity_color, 0.09))
+	equipment_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(equipment_mark)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
 	panel.add_child(box)
@@ -4206,6 +5916,7 @@ func _make_equipment_reward_panel(equipment: Dictionary) -> PanelContainer:
 	box.add_child(rarity_label)
 	var name_label := Label.new()
 	name_label.text = str(equipment.get("name", ""))
+	name_label.add_theme_font_override("font", UISkinScript.heading_font())
 	name_label.add_theme_font_size_override("font_size", 24)
 	name_label.add_theme_color_override("font_color", COLOR_TEXT)
 	box.add_child(name_label)
@@ -4216,7 +5927,7 @@ func _make_equipment_reward_panel(equipment: Dictionary) -> PanelContainer:
 	description.add_theme_font_size_override("font_size", 16)
 	description.add_theme_color_override("font_color", COLOR_MUTED)
 	box.add_child(description)
-	var choose_button := _make_button("获得装备", rarity_color.darkened(0.3))
+	var choose_button := _make_button("获得装备", rarity_color.darkened(0.3), true)
 	choose_button.pressed.connect(_claim_equipment_reward.bind(str(equipment["id"])))
 	box.add_child(choose_button)
 	return panel
@@ -4263,19 +5974,160 @@ func _situation_color(value: int) -> Color:
 	return Color("#C7CFD8")
 
 
-func _make_run_status_bar(leader: Dictionary) -> PanelContainer:
-	var panel := _make_panel(COLOR_SURFACE_ALT)
+func _make_outgame_page_header(
+	title_text: String,
+	subtitle_text: String,
+	accent: Color,
+	watermark_text: String,
+	status_control: Control = null
+) -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.name = "OutgamePageHeader"
+	panel.add_theme_stylebox_override("panel", UISkinScript.band_style(
+		Color(0.025, 0.03, 0.033, 0.96),
+		accent,
+		3,
+		Vector2(16, 9)
+	))
+	var watermark := Label.new()
+	watermark.text = watermark_text
+	watermark.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	watermark.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	watermark.add_theme_font_override("font", UISkinScript.heading_font())
+	watermark.add_theme_font_size_override("font_size", 54)
+	watermark.add_theme_color_override("font_color", Color(accent, 0.09))
+	watermark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(watermark)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 20)
+	row.add_theme_constant_override("separation", 14)
+	panel.add_child(row)
+	var titles := VBoxContainer.new()
+	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	titles.add_theme_constant_override("separation", 1)
+	row.add_child(titles)
+	var title := Label.new()
+	title.text = title_text
+	title.add_theme_font_override("font", UISkinScript.heading_font())
+	title.add_theme_font_size_override("font_size", 28)
+	title.add_theme_color_override("font_color", accent.lightened(0.24))
+	titles.add_child(title)
+	var subtitle := Label.new()
+	subtitle.text = subtitle_text
+	subtitle.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	subtitle.add_theme_font_size_override("font_size", 12)
+	subtitle.add_theme_color_override("font_color", UISkinScript.MUTED)
+	titles.add_child(subtitle)
+	if status_control != null:
+		row.add_child(status_control)
+	return panel
+
+
+func _make_resource_seal(
+	node_name: String,
+	icon_name: String,
+	value: String,
+	caption: String,
+	accent: Color
+) -> PanelContainer:
+	var seal := PanelContainer.new()
+	seal.name = node_name
+	seal.custom_minimum_size = Vector2(104, 54)
+	var style := UISkinScript.panel_style(
+		Color(accent.darkened(0.52), 0.95),
+		accent.lightened(0.18),
+		2,
+		Vector2(10, 5),
+		27
+	)
+	style.shadow_color = Color(accent, 0.34)
+	style.shadow_size = 8
+	seal.add_theme_stylebox_override("panel", style)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 7)
+	seal.add_child(row)
+	var icon := TextureRect.new()
+	icon.custom_minimum_size = Vector2(20, 20)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.texture = UISkinScript.icon_texture(icon_name)
+	icon.modulate = accent.lightened(0.25)
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(icon)
+	var labels := VBoxContainer.new()
+	labels.add_theme_constant_override("separation", 0)
+	row.add_child(labels)
+	var value_label := Label.new()
+	value_label.text = value
+	value_label.add_theme_font_override("font", UISkinScript.heading_font())
+	value_label.add_theme_font_size_override("font_size", 18)
+	value_label.add_theme_color_override("font_color", Color.WHITE)
+	labels.add_child(value_label)
+	var caption_label := Label.new()
+	caption_label.text = caption
+	caption_label.add_theme_font_size_override("font_size", 9)
+	caption_label.add_theme_color_override("font_color", UISkinScript.MUTED)
+	labels.add_child(caption_label)
+	return seal
+
+
+func _make_section_heading(title_text: String, accent: Color) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 9)
+	var rail := ColorRect.new()
+	rail.custom_minimum_size = Vector2(3, 20)
+	rail.color = accent
+	rail.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(rail)
+	var title := Label.new()
+	title.text = title_text
+	title.add_theme_font_override("font", UISkinScript.heading_font())
+	title.add_theme_font_size_override("font_size", 17)
+	title.add_theme_color_override("font_color", UISkinScript.TEXT)
+	row.add_child(title)
+	var line := HSeparator.new()
+	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_theme_color_override("separator", Color(accent, 0.34))
+	row.add_child(line)
+	return row
+
+
+func _make_run_status_bar(leader: Dictionary) -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.name = "RunStatusBar"
+	panel.add_theme_stylebox_override("panel", UISkinScript.band_style(
+		Color(0.025, 0.032, 0.037, 0.96),
+		Color(str(leader["color"])),
+		2,
+		Vector2(10, 6)
+	))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
 	panel.add_child(row)
 
-	row.add_child(_make_stat("%s · %s" % [leader["name"], leader["beast"]], "领袖", Color(str(leader["color"])).lightened(0.20)))
-	row.add_child(_make_stat("%d / %d" % [run_state.morale, run_state.max_morale], "军心", COLOR_TEXT))
-	row.add_child(_make_stat(str(run_state.copper), "铜钱", COLOR_GOLD))
-	row.add_child(_make_stat(str(run_state.threat), "天下威胁", Color("#DD8B52")))
-	row.add_child(_make_stat(str(run_state.gaze), "天道注视", Color("#C76B8C")))
-	row.add_child(_make_stat("%d / 18" % run_state.player_city_count(), "城池", Color(str(leader["color"])).lightened(0.15)))
-	row.add_child(_make_stat("%d / 30" % run_state.choice_count, "抉择", COLOR_MUTED))
+	row.add_child(_make_leader_portrait(
+		leader,
+		"RunLeaderPortrait_%s" % leader["id"],
+		Vector2(52, 52)
+	))
+	var leader_box := VBoxContainer.new()
+	leader_box.custom_minimum_size = Vector2(150, 0)
+	row.add_child(leader_box)
+	var leader_name := Label.new()
+	leader_name.text = "%s · %s" % [leader["name"], leader["beast"]]
+	leader_name.add_theme_font_override("font", UISkinScript.heading_font())
+	leader_name.add_theme_font_size_override("font_size", 17)
+	leader_name.add_theme_color_override("font_color", Color(str(leader["color"])).lightened(0.28))
+	leader_box.add_child(leader_name)
+	var progress := Label.new()
+	progress.text = "第%d阶段 · %d/30抉择" % [run_state.stage, run_state.choice_count]
+	progress.add_theme_font_size_override("font_size", 11)
+	progress.add_theme_color_override("font_color", UISkinScript.MUTED)
+	leader_box.add_child(progress)
+	row.add_child(_make_icon_stat("morale", "%d/%d" % [run_state.morale, run_state.max_morale], "军心", COLOR_TEXT))
+	row.add_child(_make_icon_stat("copper", str(run_state.copper), "铜钱", COLOR_GOLD))
+	row.add_child(_make_icon_stat("threat", str(run_state.threat), "天下威胁", Color("#DD8B52")))
+	row.add_child(_make_icon_stat("gaze", str(run_state.gaze), "天道注视", Color("#C76B8C")))
+	row.add_child(_make_icon_stat("city", "%d/18" % run_state.player_city_count(), "城池", Color(str(leader["color"])).lightened(0.22)))
 	return panel
 
 
@@ -4504,6 +6356,7 @@ func _make_soul_collection_row(soul_id: String) -> PanelContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
 	panel.add_child(row)
+	row.add_child(_make_embedded_card_art(soul, Vector2(112, 84), color))
 
 	var name_label := Label.new()
 	name_label.text = str(soul.get("name", soul_id))
@@ -4838,6 +6691,8 @@ func _make_deck_row(card: Dictionary, count: int) -> PanelContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
 	panel.add_child(row)
+	var rarity_color: Color = QUALITY_COLORS.get(str(card.get("rarity", "common")), COLOR_MUTED)
+	row.add_child(_make_embedded_card_art(card, Vector2(96, 72), rarity_color))
 
 	var cost_label := Label.new()
 	cost_label.text = str(card["cost"])
@@ -4915,12 +6770,113 @@ func _show_message(text: String) -> void:
 
 
 func _clear_content() -> void:
+	_set_shell_chrome_visible(true)
+	_set_title_background_brightness(false)
 	city_detail_label = null
 	battle_detail_host = null
 	battle_hover_detail = {}
+	battle_drop_targets.clear()
 	for child in content_host.get_children():
 		content_host.remove_child(child)
 		child.queue_free()
+
+
+func _set_title_background_brightness(title_mode: bool) -> void:
+	if outgame_backdrop != null:
+		var brightness := 0.72 if title_mode else 0.48
+		outgame_backdrop.modulate = Color(brightness, brightness, brightness, 1.0)
+	if outgame_backdrop_veil != null:
+		var veil_alpha := 0.38 if title_mode else 0.66
+		outgame_backdrop_veil.color = Color(0.015, 0.02, 0.025, veil_alpha)
+
+
+func _set_shell_chrome_visible(visible: bool) -> void:
+	if app_header != null:
+		app_header.visible = visible
+	if app_separator != null:
+		app_separator.visible = visible
+	if app_footer != null:
+		app_footer.visible = visible
+
+
+func _make_leader_portrait(leader: Dictionary, node_name: String, minimum_size: Vector2) -> TextureRect:
+	var portrait := TextureRect.new()
+	portrait.name = node_name
+	portrait.custom_minimum_size = minimum_size
+	portrait.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	portrait.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	portrait.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var portrait_path := str(leader.get("portrait_path", ""))
+	if ResourceLoader.exists(portrait_path):
+		portrait.texture = load(portrait_path) as Texture2D
+	portrait.tooltip_text = "%s · %s" % [leader.get("name", "领袖"), leader.get("title", "")]
+	return portrait
+
+
+func _make_icon_stat(
+	icon_name: String,
+	value: String,
+	caption: String,
+	color: Color,
+	compact: bool = false
+) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 5)
+	row.tooltip_text = "%s · %s" % [caption, value]
+	var icon := TextureRect.new()
+	icon.custom_minimum_size = Vector2(16, 16) if compact else Vector2(20, 20)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.texture = UISkinScript.icon_texture(icon_name)
+	icon.modulate = color
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(icon)
+	var labels := VBoxContainer.new()
+	labels.add_theme_constant_override("separation", 0)
+	row.add_child(labels)
+	var value_label := Label.new()
+	value_label.text = value
+	value_label.add_theme_font_override("font", UISkinScript.body_font())
+	value_label.add_theme_font_size_override("font_size", 12 if compact else 14)
+	value_label.add_theme_color_override("font_color", color)
+	labels.add_child(value_label)
+	var caption_label := Label.new()
+	caption_label.text = caption
+	caption_label.add_theme_font_override("font", UISkinScript.body_font())
+	caption_label.add_theme_font_size_override("font_size", 8 if compact else 10)
+	caption_label.add_theme_color_override("font_color", UISkinScript.MUTED)
+	labels.add_child(caption_label)
+	return row
+
+
+func _make_battle_frame(
+	node_name: String,
+	color: Color,
+	accent: Color,
+	accent_width: int
+) -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.name = node_name
+	var style := StyleBoxFlat.new()
+	style.bg_color = color
+	style.border_color = accent
+	style.border_width_left = accent_width
+	style.border_width_top = 1
+	style.border_width_right = 1
+	style.border_width_bottom = accent_width
+	style.set_corner_radius_all(4)
+	style.content_margin_left = 10
+	style.content_margin_top = 6
+	style.content_margin_right = 10
+	style.content_margin_bottom = 6
+	style.shadow_color = Color(0, 0, 0, 0.28)
+	style.shadow_size = 3
+	style.shadow_offset = Vector2(0, 2)
+	panel.add_theme_stylebox_override("panel", style)
+	return panel
 
 
 func _make_panel(color: Color) -> PanelContainer:
@@ -4929,14 +6885,14 @@ func _make_panel(color: Color) -> PanelContainer:
 	style.bg_color = color
 	style.border_color = COLOR_BORDER
 	style.set_border_width_all(1)
-	style.corner_radius_top_left = 6
-	style.corner_radius_top_right = 6
-	style.corner_radius_bottom_left = 6
-	style.corner_radius_bottom_right = 6
+	style.set_corner_radius_all(4)
 	style.content_margin_left = 14
 	style.content_margin_top = 12
 	style.content_margin_right = 14
 	style.content_margin_bottom = 12
+	style.shadow_color = Color(0, 0, 0, 0.2)
+	style.shadow_size = 2
+	style.shadow_offset = Vector2(0, 1)
 	panel.add_theme_stylebox_override("panel", style)
 	return panel
 
@@ -4950,9 +6906,19 @@ func _make_accent_panel(color: Color, accent: Color) -> PanelContainer:
 	return panel
 
 
-func _make_button(text: String, color: Color) -> Button:
+func _make_choice_panel(
+	accent: Color,
+	margins: Vector2 = Vector2(16, 13)
+) -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", UISkinScript.choice_panel_style(accent, margins))
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return panel
+
+
+func _make_button(text: String, color: Color, primary: bool = false) -> Button:
 	var button := Button.new()
-	_apply_button_style(button, text, color)
+	_apply_button_style(button, text, color, primary)
 	return button
 
 
@@ -4960,44 +6926,16 @@ func _make_drag_button(text: String, color: Color) -> Button:
 	var button = BattleDragButtonScript.new()
 	_apply_button_style(button, text, color)
 	button.battle_drop.connect(_on_battle_drop)
+	button.drag_state_changed.connect(_on_battle_drag_state_changed)
 	return button
 
 
-func _apply_button_style(button: Button, text: String, color: Color) -> void:
+func _apply_button_style(button: Button, text: String, color: Color, primary: bool = false) -> void:
 	button.text = text
 	button.custom_minimum_size = Vector2(0, 50)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.add_theme_font_size_override("font_size", 17)
-	button.add_theme_color_override("font_color", COLOR_TEXT)
-	button.add_theme_color_override("font_hover_color", Color.WHITE)
-	button.add_theme_color_override("font_disabled_color", Color("#71808D"))
-
-	var normal := StyleBoxFlat.new()
-	normal.bg_color = color.darkened(0.12)
-	normal.border_color = color.lightened(0.12)
-	normal.set_border_width_all(1)
-	normal.corner_radius_top_left = 5
-	normal.corner_radius_top_right = 5
-	normal.corner_radius_bottom_left = 5
-	normal.corner_radius_bottom_right = 5
-	normal.content_margin_left = 14
-	normal.content_margin_right = 14
-	normal.content_margin_top = 9
-	normal.content_margin_bottom = 9
-	button.add_theme_stylebox_override("normal", normal)
-
-	var hover: StyleBoxFlat = normal.duplicate()
-	hover.bg_color = color
-	button.add_theme_stylebox_override("hover", hover)
-
-	var pressed: StyleBoxFlat = normal.duplicate()
-	pressed.bg_color = color.darkened(0.25)
-	button.add_theme_stylebox_override("pressed", pressed)
-
-	var disabled: StyleBoxFlat = normal.duplicate()
-	disabled.bg_color = Color("#26313B")
-	disabled.border_color = Color("#37434E")
-	button.add_theme_stylebox_override("disabled", disabled)
+	UISkinScript.apply_button(button, color, primary)
 
 
 func _prepare_battle_drag_source(
@@ -5021,6 +6959,20 @@ func _prepare_battle_drop_target(button: Button, target_id: String) -> void:
 	var drag_button := button as BattleDragButton
 	drag_button.drop_enabled = true
 	drag_button.drop_target_id = target_id
+	if not battle_drop_targets.has(drag_button):
+		battle_drop_targets.append(drag_button)
+
+
+func _on_battle_drag_state_changed(active: bool, targets: Array) -> void:
+	for target in battle_drop_targets:
+		if target == null or not is_instance_valid(target):
+			continue
+		if not active:
+			target.set_drop_feedback(BattleDragButton.DropFeedback.DEFAULT)
+		elif targets.has(target.drop_target_id):
+			target.set_drop_feedback(BattleDragButton.DropFeedback.LEGAL)
+		else:
+			target.set_drop_feedback(BattleDragButton.DropFeedback.ILLEGAL)
 
 
 func _on_battle_drop(data: Dictionary, target_id: String) -> void:

@@ -96,8 +96,13 @@ var leader_militia_buff_used_this_turn := false
 var zhang_liao_first_kill_used := false
 var zhao_yun_return_used := false
 var huang_zhong_first_shot_used := false
+var xu_chu_first_pursuit_used := false
 var guan_yu_execute_used := false
 var guan_yu_deadlock_execute_this_battle := false
+var zhang_fei_bridge_used := false
+var zhuge_ba_zhen_used := false
+var guo_jia_spell_damage_reduction := 0
+var guo_jia_spell_blocked_once := false
 var foresight_remaining := 0
 var defense_thresholds_triggered: Dictionary = {}
 var battle_stats: Dictionary = {}
@@ -251,8 +256,13 @@ func _start_battle(
 	zhang_liao_first_kill_used = false
 	zhao_yun_return_used = false
 	huang_zhong_first_shot_used = false
+	xu_chu_first_pursuit_used = false
 	guan_yu_execute_used = false
 	guan_yu_deadlock_execute_this_battle = false
+	zhang_fei_bridge_used = false
+	zhuge_ba_zhen_used = false
+	guo_jia_spell_damage_reduction = 0
+	guo_jia_spell_blocked_once = false
 	foresight_remaining = 0
 	defense_thresholds_triggered = {}
 	log_entries = []
@@ -466,6 +476,7 @@ func play_card(hand_index: int, target := "none") -> bool:
 	var card_id := str(hand[hand_index])
 	var card := _get_player_card(card_id)
 	var cost := get_card_cost(hand_index)
+	var zhao_yun_replayed := card_id == "zhao_yun" and int(card_cost_modifiers.get(card_id, 0)) >= 2
 	orders -= cost
 	hand.remove_at(hand_index)
 	card_cost_modifiers.erase(card_id)
@@ -498,6 +509,9 @@ func play_card(hand_index: int, target := "none") -> bool:
 		if next_corps_free_and_rush:
 			next_corps_free_and_rush = false
 			_grant_rush(unit)
+		if zhao_yun_replayed:
+			_buff_unit(unit, 2, 2)
+			_log("赵云七进七出后再入阵，获得+2/+2。")
 		if (
 			_is_unit_card(card)
 			and battle_kind == "siege"
@@ -584,10 +598,13 @@ func player_unit_attack(zone: String, attacker_index: int, target: String) -> bo
 	var attacker_slots: Array = player_front if zone == "player_front" else player_rear
 	var attacker: Dictionary = attacker_slots[attacker_index]
 	attacker["attacks_remaining"] = int(attacker["attacks_remaining"]) - 1
-	if str(attacker.get("effect_id", "")) == "soul_huang_zhong" and not huang_zhong_first_shot_used:
+	var huang_zhong_first_ranged_attack: bool = (
+		str(attacker.get("effect_id", "")) == "soul_huang_zhong"
+		and attacker["keywords"].has("ranged")
+		and not huang_zhong_first_shot_used
+	)
+	if huang_zhong_first_ranged_attack:
 		huang_zhong_first_shot_used = true
-		attacker["attack"] = int(attacker["attack"]) + 2
-		_log("黄忠百步穿杨，攻击力+2。")
 	var attack_damage := _player_combat_damage(attacker, true)
 
 	if target == "enemy_defense":
@@ -627,7 +644,7 @@ func player_unit_attack(zone: String, attacker_index: int, target: String) -> bo
 		_record_guan_yu_execute_task(attacker_effect_id)
 	else:
 		_apply_unit_damage(defender, attack_damage)
-		_apply_player_unit_damage(attacker, retaliation)
+		_apply_player_unit_damage(attacker, retaliation, defender)
 	var defender_died := int(defender["health"]) <= 0
 	if not executed:
 		_log(
@@ -646,6 +663,10 @@ func player_unit_attack(zone: String, attacker_index: int, target: String) -> bo
 		_log("%s触发破阵%d。" % [attacker["name"], int(attacker["breach"])])
 	if executed:
 		_trigger_guan_yu_execute_success(attacker)
+	if huang_zhong_first_ranged_attack and defender_died and int(attacker["health"]) > 0:
+		enemy_defense -= 3
+		_draw_cards(1)
+		_log("百步穿杨：黄忠首次远射击杀，敌方城防-3并抽1。")
 	_trigger_post_attack_effects(attacker, target_data)
 	_collect_dead_units()
 	if defender_died and int(attacker["health"]) > 0:
@@ -860,8 +881,44 @@ func use_guo_jia_active(rear_index: int) -> bool:
 	_apply_player_unit_damage(unit, 2)
 	_draw_cards(1)
 	orders += 1
-	_log("郭嘉自损2点生命，抽1并获得1军令。")
+	guo_jia_spell_damage_reduction = maxi(guo_jia_spell_damage_reduction, 1)
+	_log("郭嘉自损2点生命，抽1、获得1军令，并削弱敌方下一次妖术。")
 	_collect_dead_units()
+	_check_result()
+	return true
+
+
+func can_use_zhuge_ba_zhen(rear_index: int) -> bool:
+	if rear_index < 0 or rear_index >= player_rear.size():
+		return false
+	var unit = player_rear[rear_index]
+	return (
+		unit != null
+		and str(unit.get("effect_id", "")) == "soul_zhuge_liang"
+		and not zhuge_ba_zhen_used
+		and result == ""
+		and pending_choice.is_empty()
+	)
+
+
+func use_zhuge_ba_zhen(rear_index: int) -> bool:
+	if not can_use_zhuge_ba_zhen(rear_index):
+		return false
+	zhuge_ba_zhen_used = true
+	var militia_count := 0
+	for unit in player_front:
+		if unit != null and str(unit.get("token_kind", "")) == "militia":
+			unit["health"] = 0
+			militia_count += 1
+	if militia_count <= 0:
+		_log("八阵图发动，但场上没有民兵可化阵。")
+		return true
+	_collect_dead_units()
+	var summoned := 0
+	for count_index in range(militia_count):
+		if _summon_player_token("八阵兵", 2, 2, "ba_zhen"):
+			summoned += 1
+	_log("八阵图：%d名民兵化阵，召唤%d名2/2八阵兵。" % [militia_count, summoned])
 	_check_result()
 	return true
 
@@ -1399,41 +1456,59 @@ func _resolve_unit_entry_effect(unit: Dictionary, card: Dictionary) -> void:
 						_summon_player_token_at(index, "民兵", 1, 1)
 				_log("汉室义军以民兵填满空前军位。")
 		"soul_xiahou_dun":
-			if _count_units(player_front) == 1:
-				if not unit["keywords"].has("guard"):
-					unit["keywords"].append("guard")
-				_draw_cards(1)
-				_log("夏侯惇独战：抽1并获得护卫。")
+			_stun_highest_attack_enemy_front("夏侯惇登场震慑%s。")
+			if momentum < 0:
+				_apply_player_unit_damage(unit, 1)
+				_log("夏侯惇于败势中自伤，激发刚烈。")
+				_collect_dead_units()
 		"soul_xiahou_dun_god":
-			if _count_units(player_front) == 1:
-				_draw_cards(1)
-				unit["breach"] = int(unit.get("breach", 0)) + 1
-				_log("神夏侯惇独战：抽1并获得破阵1。")
+			_stun_highest_attack_enemy_front("神夏侯惇登场震慑%s。")
+			if momentum < 0:
+				_damage_all_units(1)
+				_log("神夏侯惇败势登场，神威震荡全场。")
+				_collect_dead_units()
 		"soul_xiahou_dun_ghost":
-			if _count_units(player_front) == 1:
-				unit["attack"] = int(unit["attack"]) + 2
-				unit["breach"] = int(unit.get("breach", 0)) + 2
-				_log("鬼夏侯惇独战：攻击+2并获得破阵2。")
+			_apply_player_unit_damage(unit, 2)
+			var target_index := _highest_attack_unit_index(enemy_front)
+			if target_index >= 0:
+				_apply_unit_damage(enemy_front[target_index], 4)
+				_log("鬼夏侯惇登场浴血，重创%s。" % enemy_front[target_index]["name"])
+				_collect_dead_units()
 		"soul_guan_yu":
 			unit["breach"] = 2
 			if momentum < 0:
 				_grant_rush(unit)
-				_log("关羽乘败势突击。")
+				_change_momentum(1)
+				_log("关羽乘败势突击，战势+1。")
 		"soul_guan_yu_god":
 			unit["breach"] = 2
 			if momentum < 0:
 				_grant_rush(unit)
-				_log("神关羽乘败势突击。")
+				_change_momentum(1)
+				for ally in player_front:
+					if ally != null:
+						_buff_unit(ally, 1, 1)
+				_log("神关羽乘败势突击，战势+1，我方前军+1/+1。")
 		"soul_guan_yu_ghost":
 			unit["breach"] = 3
+			run_state_ref.gaze = clampi(run_state_ref.gaze + 2, 0, 100)
+			battle_gaze = clampi(battle_gaze + 2, 0, 100)
 			if momentum < 0:
 				_grant_rush(unit)
-				_log("鬼关羽乘败势突击。")
+				if momentum == -3:
+					unit["extra_attacks"] = maxi(int(unit.get("extra_attacks", 0)), 1)
+					unit["attacks_remaining"] = int(unit["attacks_remaining"]) + 1
+					_log("鬼关羽死局登场，获得突击与连战，天道注视+2。")
+				else:
+					_log("鬼关羽乘败势突击，天道注视+2。")
+			else:
+				_log("鬼关羽怨刃出鞘，天道注视+2。")
 		"soul_zhang_fei":
 			unit["breach"] = 1
 			if momentum < 0:
-				unit["attack"] = int(unit["attack"]) + 1
-				_log("张飞于败势中攻击+1。")
+				unit["attack"] = int(unit["attack"]) + 2
+				_log("张飞于败势中攻击+2。")
+			_trigger_zhang_fei_bridge(unit)
 			for enemy_unit in enemy_front:
 				if enemy_unit != null and int(enemy_unit["attack"]) < int(unit["attack"]):
 					enemy_unit["stunned"] = true
@@ -1442,12 +1517,41 @@ func _resolve_unit_entry_effect(unit: Dictionary, card: Dictionary) -> void:
 					if enemy_unit == null:
 						continue
 					enemy_unit["stunned"] = true
-					enemy_unit["attack"] = maxi(0, int(enemy_unit["attack"]) - 1)
 			_log("张飞怒喝，震慑弱于自身的敌方前军。")
 		"soul_zhao_yun":
+			_recall_front_ally_for_zhao_yun(unit)
+			_restore_morale(5)
+			_log("赵云救回前军同袍，恢复5军心。")
 			if _count_units(player_front) == 1:
 				_grant_rush(unit)
 				_log("赵云独战获得突击。")
+		"soul_zhang_liao":
+			_zhang_liao_entry_strike()
+		"soul_dian_wei":
+			_stun_highest_attack_enemy_front("典韦登场震慑%s。")
+		"soul_xu_chu":
+			unit["breach"] = int(unit.get("breach", 0)) + 2
+			_log("许褚登场获得破阵2。")
+		"soul_guo_jia":
+			foresight_remaining += 2
+			if pending_choice.is_empty():
+				_start_next_foresight()
+			_log("郭嘉登场预见2。")
+		"soul_huang_zhong":
+			_huang_zhong_entry_shot()
+		"soul_zhuge_liang":
+			var empty_before := _first_empty_index(player_front) >= 0
+			if empty_before:
+				for count_index in range(2):
+					_summon_player_token("民兵", 1, 1)
+				_log("诸葛亮登场召唤民兵。")
+			else:
+				var buffed := 0
+				for ally in player_front:
+					if ally != null and str(ally.get("token_kind", "")) == "militia":
+						_buff_unit(ally, 1, 1)
+						buffed += 1
+				_log("诸葛亮登场无空位，使%d名民兵+1/+1。" % buffed)
 
 
 func _trigger_player_start_turn_effects() -> void:
@@ -1537,16 +1641,18 @@ func _is_guan_yu_execute_effect(effect_id: String) -> bool:
 
 
 func _trigger_guan_yu_execute_success(attacker: Dictionary) -> void:
+	var was_deadlock := momentum == -3
+	_change_momentum(1)
 	match str(attacker.get("effect_id", "")):
+		"soul_guan_yu":
+			_log("威震华夏斩将成功，战势+1。")
 		"soul_guan_yu_god":
 			for unit in player_front:
 				if unit != null:
 					_buff_unit(unit, 1, 1)
-			if momentum < 0:
-				_draw_cards(1)
-			_log("武圣青龙斩杀成功：我方前军+1/+1%s。" % ("，败势抽1" if momentum < 0 else ""))
+			_log("武圣青龙斩杀成功：战势+1，我方前军+1/+1。")
 		"soul_guan_yu_ghost":
-				if momentum == -3:
+				if was_deadlock:
 					attacker["attacks_remaining"] = int(attacker["attacks_remaining"]) + 1
 					run_state_ref.gaze = clampi(run_state_ref.gaze + 4, 0, 100)
 					battle_gaze = clampi(battle_gaze + 4, 0, 100)
@@ -1572,30 +1678,36 @@ func _trigger_player_pursuit(attacker: Dictionary, zone: String, attacker_index:
 			_log("张辽追击：获得1军令并预见1。")
 			if not zhang_liao_first_kill_used:
 				zhang_liao_first_kill_used = true
-				for unit in enemy_rear:
-					if unit != null:
-						_apply_unit_damage(unit, 2)
+				_damage_enemy_units(2)
+				enemy_defense -= 2
 				_collect_dead_units()
-				_log("威震逍遥津：敌方所有后援受到2点伤害。")
+				_log("威震逍遥津：敌方所有单位受到2点伤害，城防-2。")
 		"soul_xu_chu":
 			if int(attacker.get("extra_attacks", 0)) == 0:
 				attacker["extra_attacks"] = 1
 				attacker["attacks_remaining"] = int(attacker["attacks_remaining"]) + 1
 				_log("许褚追击获得连战。")
+			if not xu_chu_first_pursuit_used:
+				xu_chu_first_pursuit_used = true
+				enemy_defense -= 2
+				_log("许褚首次追击，敌方城防-2。")
 		"soul_guan_yu":
-			var buff_target := _lowest_attack_player_front()
-			if not buff_target.is_empty():
-				_buff_unit(buff_target, 1, 0)
-				_log("关羽追击使%s攻击力+1。" % buff_target["name"])
+			for unit in player_front:
+				if unit != null:
+					_buff_unit(unit, 1, 0)
+			_log("关羽追击：所有我方前军攻击+1。")
 		"soul_guan_yu_god":
 			for unit in player_front:
 				if unit != null:
 					_buff_unit(unit, 1, 0)
-			_log("神关羽追击：所有我方前军攻击+1。")
+			if momentum < 0:
+				_draw_cards(1)
+			_log("神关羽追击：所有我方前军攻击+1%s。" % ("，败势抽1" if momentum < 0 else ""))
 		"soul_guan_yu_ghost":
 			run_state_ref.gaze = clampi(run_state_ref.gaze + 2, 0, 100)
 			battle_gaze = clampi(battle_gaze + 2, 0, 100)
 			player_morale -= 2
+			_track_morale()
 			enemy_defense -= 2
 			_log("鬼关羽追击：天道注视+2，敌我军心俱损。")
 		"soul_zhao_yun":
@@ -1610,7 +1722,7 @@ func _trigger_player_pursuit(attacker: Dictionary, zone: String, attacker_index:
 					card_cost_modifiers[card_id] = maxi(2, int(card_cost_modifiers.get(card_id, 0)))
 				else:
 					discard_pile.append(card_id)
-				_log("赵云七进七出，返回手牌且本场费用-2。")
+				_log("赵云七进七出，返回手牌；本场再次打出费用-2并获得+2/+2。")
 		"unit_scout_pursuit":
 			_begin_foresight()
 			_log("游骑斥候追击，预见1。")
@@ -1729,6 +1841,10 @@ func _plan_enemy_action(run_state: RunState) -> Dictionary:
 	for action in encounter.get("fixed_actions", []):
 		if int(action.get("turn", 0)) != next_turn:
 			continue
+		if guo_jia_spell_blocked_once:
+			guo_jia_spell_blocked_once = false
+			if str(action.get("action", "")) == "spell":
+				return _fallback_summon_plan("郭嘉遗计封锁妖术，敌方改为补兵。")
 		if (
 			str(action.get("action", "")) == "spell"
 			and not _can_cast_spell(str(action.get("spell_id", encounter.get("spell_id", ""))))
@@ -1741,6 +1857,9 @@ func _plan_enemy_action(run_state: RunState) -> Dictionary:
 	var spell_id := str(encounter.get("spell_id", "talisman_fire"))
 	if quality == "epic" and _count_units(enemy_rear) == 0:
 		return _summon_plan("charm_water_priest", 1, "史诗攻城缺少后援，优先补出符水道士。")
+	if guo_jia_spell_blocked_once:
+		guo_jia_spell_blocked_once = false
+		return _fallback_summon_plan("郭嘉遗计封锁妖术，敌方改为补兵。")
 	if _should_cast_enemy_spell(spell_id, front_count):
 		return _spell_plan(spell_id, _spell_plan_reason(spell_id, front_count, quality))
 	if quality == "destiny" and front_count == 2:
@@ -1868,6 +1987,8 @@ func _spell_plan_reason(spell_id: String, front_count: int, quality: String) -> 
 
 
 func _can_cast_spell(spell_id: String) -> bool:
+	if guo_jia_spell_blocked_once:
+		return false
 	if enemy_spell_cooldown > 0:
 		return false
 	if spell_id.is_empty():
@@ -1919,6 +2040,10 @@ func _empower_enemy_unit(unit_id: String, attack_bonus: int, health_bonus: int) 
 
 func _execute_enemy_action(action: Dictionary, run_state: RunState) -> void:
 	var action_type := str(action.get("action", "wait"))
+	if action_type == "spell" and guo_jia_spell_blocked_once:
+		guo_jia_spell_blocked_once = false
+		action_type = "summon"
+		action = _fallback_summon_plan("郭嘉遗计封锁妖术，敌方改为补兵。")
 	last_enemy_action_was_spell = action_type == "spell"
 	if enemy_spell_cooldown > 0 and action_type != "spell":
 		enemy_spell_cooldown = maxi(0, enemy_spell_cooldown - 1)
@@ -2043,7 +2168,7 @@ func _enemy_units_attack() -> void:
 		var target_had_guard: bool = defender["keywords"].has("guard")
 		var enemy_damage := int(attacker["attack"])
 		var retaliation := _player_combat_damage(defender, false)
-		_apply_player_unit_damage(defender, enemy_damage)
+		_apply_player_unit_damage(defender, enemy_damage, attacker)
 		_apply_unit_damage(attacker, retaliation)
 		var defender_died := int(defender["health"]) <= 0
 		_log("%s攻击%s，双方交锋。" % [attacker["name"], defender["name"]])
@@ -2074,7 +2199,7 @@ func _enemy_rear_units_attack() -> void:
 			continue
 		var defender: Dictionary = player_front[target_index]
 		attacker["attacks_remaining"] = int(attacker["attacks_remaining"]) - 1
-		_apply_player_unit_damage(defender, int(attacker["attack"]))
+		_apply_player_unit_damage(defender, int(attacker["attack"]), attacker)
 		_log("%s远射%s。" % [attacker["name"], defender["name"]])
 		_collect_dead_units()
 		_check_result()
@@ -2118,6 +2243,10 @@ func _cast_enemy_spell(spell_id: String, run_state: RunState) -> void:
 	if battle_gaze >= 25 and not gaze_spell_bonus_used:
 		damage += 1
 		gaze_spell_bonus_used = true
+	if guo_jia_spell_damage_reduction > 0:
+		damage = maxi(0, damage - guo_jia_spell_damage_reduction)
+		_log("郭嘉遗策使本次妖术伤害-%d。" % guo_jia_spell_damage_reduction)
+		guo_jia_spell_damage_reduction = 0
 	var killed_any := false
 	match str(spell.get("target_mode", "single_front")):
 		"all_player_front":
@@ -2443,20 +2572,26 @@ func _collect_dead_units() -> void:
 					orders += 1
 				_log("白毦死士阵亡，激励后军。")
 			"soul_dian_wei":
-				for enemy_unit in enemy_front:
-					if enemy_unit != null:
-						_apply_unit_damage(enemy_unit, 3)
-						death_effect_damaged_enemy = true
+				if _damage_enemy_units(3):
+					death_effect_damaged_enemy = true
+				enemy_defense -= 2
 				extra_next_orders += 1
-				_log("典韦阵亡：敌方前军受到3点伤害，蓄势1。")
+				_log("典韦阵亡：敌方所有单位受到3点伤害，城防-2，蓄势1。")
 			"soul_guo_jia":
 				for enemy_unit in enemy_front:
 					if enemy_unit != null:
 						enemy_unit["stunned"] = true
-				_log("郭嘉遗计震慑敌方所有前军。")
+				guo_jia_spell_blocked_once = true
+				_log("郭嘉遗计震慑敌方所有前军，并封锁敌方下一个妖术行动。")
 		if str(dead_unit.get("token_kind", "")) == "militia" and hanshi_militia_death_draw_active:
 			_draw_cards(1)
 			_log("汉室不绝：民兵阵亡，抽1。")
+		if str(dead_unit.get("token_kind", "")) == "militia" and _has_rear_effect("soul_zhuge_liang"):
+			var zhuge_unit := _rear_effect_unit("soul_zhuge_liang")
+			if not zhuge_unit.is_empty() and int(zhuge_unit.get("zhuge_militia_death_turn", -1)) != player_turn:
+				zhuge_unit["zhuge_militia_death_turn"] = player_turn
+				_draw_cards(1)
+				_log("诸葛亮后援：本回合第一次民兵阵亡，抽1。")
 		if (
 			bool(dead_unit.get("ghost_taoyuan_draw_on_death", false))
 			and int(dead_unit.get("ghost_taoyuan_mark_turn", -1)) == player_turn
@@ -2611,6 +2746,10 @@ func _change_momentum(amount: int) -> void:
 	_track_momentum()
 	if momentum > previous:
 		momentum_increased_this_turn = true
+	if previous >= 0 and momentum < 0:
+		for unit in player_front:
+			if unit != null and str(unit.get("effect_id", "")) == "soul_zhang_fei":
+				_trigger_zhang_fei_bridge(unit)
 	if (
 		momentum > previous
 		and _has_equipment("heaven_reliant_sword")
@@ -2795,7 +2934,7 @@ func _xiahou_counterattack(unit: Dictionary) -> void:
 		_record_xiahou_half_kill_task(unit)
 
 
-func _apply_player_unit_damage(unit: Dictionary, amount: int) -> int:
+func _apply_player_unit_damage(unit: Dictionary, amount: int, source := {}) -> int:
 	if (
 		amount > 0
 		and _has_equipment("black_iron_armor")
@@ -2821,29 +2960,48 @@ func _apply_player_unit_damage(unit: Dictionary, amount: int) -> int:
 			_change_momentum(1)
 			if effect_id == "soul_xiahou_dun_god" and int(unit["health"]) > 0:
 				unit["health"] = mini(int(unit["max_health"]), int(unit["health"]) + 1)
+			var counter_damage := 3 if effect_id == "soul_xiahou_dun_ghost" else 2
+			var counter_target: Dictionary = {}
+			if source is Dictionary and not source.is_empty() and int(source.get("health", 0)) > 0:
+				counter_target = source
+			else:
+				var counter_index := _highest_attack_unit_index(enemy_front)
+				if counter_index >= 0:
+					counter_target = enemy_front[counter_index]
+			if not counter_target.is_empty():
+				_apply_unit_damage(counter_target, counter_damage)
+			if effect_id == "soul_xiahou_dun_ghost":
+				run_state_ref.gaze = clampi(run_state_ref.gaze + 1, 0, 100)
+				battle_gaze = clampi(battle_gaze + 1, 0, 100)
 			_log("%s受创不退，战势+1%s。" % [
 				unit["name"],
 				"并恢复1生命" if effect_id == "soul_xiahou_dun_god" and int(unit["health"]) > 0 else "",
 			])
+			if not counter_target.is_empty():
+				_log("%s刚烈反击%s，造成%d点伤害%s。" % [
+					unit["name"],
+					counter_target["name"],
+					counter_damage,
+					"，天道注视+1" if effect_id == "soul_xiahou_dun_ghost" else "",
+				])
 		if (
 			not bool(unit.get("xiahou_half_triggered", false))
 			and int(unit["health"]) > 0
 			and int(unit["health"]) * 2 <= int(unit["max_health"])
 		):
 			unit["xiahou_half_triggered"] = true
-			unit["attack"] = int(unit["attack"]) + 2
+			unit["attack"] = int(unit["attack"]) + (3 if effect_id == "soul_xiahou_dun_ghost" else 2)
+			unit["breach"] = int(unit.get("breach", 0)) + (2 if effect_id == "soul_xiahou_dun_ghost" else 1)
 			if effect_id == "soul_xiahou_dun_god":
 				var target_index := _highest_attack_unit_index(enemy_front)
 				if target_index >= 0:
 					enemy_front[target_index]["stunned"] = true
-				_log("神夏侯惇刚烈独目，攻击力+2并震慑敌方前军。")
+				_log("神夏侯惇刚烈独目，攻击力+2、破阵1并震慑敌方前军。")
 			elif effect_id == "soul_xiahou_dun_ghost":
-				run_state_ref.gaze = clampi(run_state_ref.gaze + 2, 0, 100)
-				battle_gaze = clampi(battle_gaze + 2, 0, 100)
 				_xiahou_counterattack(unit)
-				_log("鬼夏侯惇啖睛恶侯，攻击力+2，天道注视+2并立即反扑。")
+				_log("鬼夏侯惇啖睛恶侯，攻击力+3、破阵2并立即反扑。")
 			else:
-				_log("夏侯惇啖睛，攻击力+2。")
+				_log("夏侯惇啖睛，攻击力+2并获得破阵1。")
 	return actual_damage
 
 
@@ -2864,7 +3022,7 @@ func _record_xiahou_half_kill_task(unit: Dictionary) -> void:
 func _preview_unit_damage(unit: Dictionary, amount: int) -> int:
 	var actual_damage := maxi(0, amount)
 	if unit["keywords"].has("guard") and not bool(unit.get("guard_used", false)):
-		actual_damage = maxi(0, actual_damage - 1)
+		actual_damage = maxi(1, actual_damage - 1) if actual_damage > 0 else 0
 	return actual_damage
 
 
@@ -3112,6 +3270,105 @@ func _buff_unit(unit: Dictionary, attack_bonus: int, health_bonus: int) -> void:
 	unit["health"] = int(unit["health"]) + health_bonus
 
 
+func _stun_highest_attack_enemy_front(log_template: String) -> void:
+	var target_index := _highest_attack_unit_index(enemy_front)
+	if target_index < 0:
+		return
+	enemy_front[target_index]["stunned"] = true
+	_log(log_template % enemy_front[target_index]["name"])
+
+
+func _damage_all_units(amount: int) -> bool:
+	var killed_any := false
+	for slots in [player_front, player_rear]:
+		for unit in slots:
+			if unit == null:
+				continue
+			_apply_player_unit_damage(unit, amount)
+			killed_any = killed_any or int(unit["health"]) <= 0
+	killed_any = _damage_enemy_units(amount) or killed_any
+	return killed_any
+
+
+func _zhang_liao_entry_strike() -> void:
+	var target_index := _lowest_health_unit_index(enemy_rear)
+	var target_slots := enemy_rear
+	if target_index < 0:
+		target_index = _lowest_health_unit_index(enemy_front)
+		target_slots = enemy_front
+	if target_index < 0:
+		return
+	var target: Dictionary = target_slots[target_index]
+	_apply_unit_damage(target, 3)
+	_log("张辽登场突袭%s，造成3点伤害。" % target["name"])
+	_collect_dead_units()
+
+
+func _huang_zhong_entry_shot() -> void:
+	var target := _best_huang_zhong_entry_target()
+	if target.is_empty():
+		return
+	var already_damaged := int(target["health"]) < int(target["max_health"])
+	var damage := 5 if already_damaged else 3
+	_apply_unit_damage(target, damage)
+	_log("黄忠登场射中%s，造成%d点伤害。" % [target["name"], damage])
+	_collect_dead_units()
+
+
+func _best_huang_zhong_entry_target() -> Dictionary:
+	var best_damaged: Dictionary = {}
+	var best_any: Dictionary = {}
+	for slots in [enemy_front, enemy_rear]:
+		for unit in slots:
+			if unit == null:
+				continue
+			if best_any.is_empty() or int(unit["health"]) < int(best_any["health"]):
+				best_any = unit
+			if int(unit["health"]) < int(unit["max_health"]):
+				if best_damaged.is_empty() or int(unit["health"]) < int(best_damaged["health"]):
+					best_damaged = unit
+	return best_damaged if not best_damaged.is_empty() else best_any
+
+
+func _recall_front_ally_for_zhao_yun(zhao_yun: Dictionary) -> void:
+	var target_index := -1
+	for index in range(player_front.size()):
+		var unit = player_front[index]
+		if unit == null or unit == zhao_yun or not _can_replace_player_unit(unit):
+			continue
+		if target_index < 0 or int(unit["health"]) < int(player_front[target_index]["health"]):
+			target_index = index
+	if target_index < 0:
+		return
+	var recalled: Dictionary = player_front[target_index]
+	player_front[target_index] = null
+	if str(recalled.get("card_type", "")) == "corps":
+		var card_id := str(recalled.get("card_id", ""))
+		if not card_id.is_empty():
+			if hand.size() < HAND_LIMIT:
+				hand.append(card_id)
+			else:
+				discard_pile.append(card_id)
+		_log("赵云救回%s。" % recalled["name"])
+	else:
+		_log("赵云救下%s。" % recalled["name"])
+
+
+func _trigger_zhang_fei_bridge(unit: Dictionary) -> void:
+	if zhang_fei_bridge_used or momentum >= 0:
+		return
+	zhang_fei_bridge_used = true
+	if not unit["keywords"].has("guard"):
+		unit["keywords"].append("guard")
+	for enemy_unit in enemy_front:
+		if enemy_unit == null:
+			continue
+		var reduction := mini(1, int(enemy_unit["attack"]))
+		enemy_unit["attack"] = int(enemy_unit["attack"]) - reduction
+		enemy_unit["temporary_attack_reduction"] = int(enemy_unit.get("temporary_attack_reduction", 0)) + reduction
+	_log("据水断桥：张飞获得护卫，敌方前军本回合攻击力-1。")
+
+
 func _summon_player_token(
 	unit_name: String,
 	attack: int,
@@ -3158,6 +3415,13 @@ func _has_rear_effect(effect_id: String) -> bool:
 		if unit != null and str(unit.get("effect_id", "")) == effect_id:
 			return true
 	return false
+
+
+func _rear_effect_unit(effect_id: String) -> Dictionary:
+	for unit in player_rear:
+		if unit != null and str(unit.get("effect_id", "")) == effect_id:
+			return unit
+	return {}
 
 
 func _has_enemy_rear_unit(unit_id: String) -> bool:

@@ -34,6 +34,7 @@ func _run() -> void:
 	await process_frame
 	_expect(main.run_state.pending_recruit_options.size() == 3, "招募没有生成3名候选。")
 	_expect(_count_buttons(main, "收归将魂") == 3, "传奇招募页没有显示3名将魂。")
+	_expect(_count_controls_starting(main, "CardArt_") == 3, "三名招募候选没有各自显示将魂卡图。")
 	_expect(_find_button(main, "放弃招募") != null, "招募页缺少放弃按钮。")
 	_expect(_visible_buttons_fit_viewport(main), "招募页存在越界按钮。")
 
@@ -49,6 +50,7 @@ func _run() -> void:
 	await process_frame
 	_expect(main.run_state.owned_soul_ids.has(soul_id), "领取的将魂没有进入收藏。")
 	_expect(_find_button(main, "编入出战") != null, "将魂收藏页缺少编入按钮。")
+	_expect(_count_controls_starting(main, "CardArt_") >= 1, "将魂收藏页没有显示对应将魂卡图。")
 	main._assign_soul_first_empty(soul_id)
 	await process_frame
 	_expect(main.run_state.soul_loadout.has(soul_id), "将魂没有进入五槽编成。")
@@ -119,6 +121,14 @@ func _count_buttons(root_node: Node, text: String) -> int:
 	var count := 0
 	for node in _all_descendants(root_node):
 		if node is Button and (node as Button).text == text:
+			count += 1
+	return count
+
+
+func _count_controls_starting(root_node: Node, prefix: String) -> int:
+	var count := 0
+	for node in _all_descendants(root_node):
+		if node is Control and str(node.name).begins_with(prefix):
 			count += 1
 	return count
 

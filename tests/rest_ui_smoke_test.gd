@@ -32,6 +32,8 @@ func _run() -> void:
 	_expect(enter_button != null and not enter_button.disabled, "稀有修整入口没有开放。")
 	main.show_rest_screen()
 	await process_frame
+	_expect(_find_control(main, "RestChoiceMark_recover") != null, "休养生息缺少方案标记。")
+	_expect(_find_control(main, "RestChoiceMark_prepare") != null, "整军备战缺少方案标记。")
 	_expect(_find_button(main, "选择休养生息") != null, "修整页缺少休养生息。")
 	_expect(_find_button(main, "选择整军备战") != null, "修整页缺少整军备战。")
 	_expect(_visible_buttons_fit_viewport(main), "修整页存在越界按钮。")
@@ -85,6 +87,13 @@ func _find_button(root_node: Node, text: String) -> Button:
 	for node in _all_descendants(root_node):
 		if node is Button and (node as Button).text == text:
 			return node
+	return null
+
+
+func _find_control(root_node: Node, node_name: String) -> Control:
+	for node in _all_descendants(root_node):
+		if node is Control and node.name == node_name:
+			return node as Control
 	return null
 
 
