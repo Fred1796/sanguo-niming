@@ -30,3 +30,6 @@ Thumbs.db
 
 # Local Codex configuration
 .codex/config.toml
+
+# Generated working files
+tmp/
